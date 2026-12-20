@@ -59,7 +59,9 @@ export class Engine {
     const newDay = tradingDay(this.bars[i].time) !== this.day;
     if (n15 === this.htf.n15 && n60 === this.htf.n60 && !newDay && i % 15 !== 0) return;
     this.day = tradingDay(this.bars[i].time);
-    const h15 = this.htf.h15.slice(0, n15), h60 = this.htf.h60.slice(0, n60);
+    // same depth as the live app loads (htfBars), so long sessions and backtests stay fast
+    const depth = this.cfg.htfBars || 400;
+    const h15 = this.htf.h15.slice(Math.max(0, n15 - depth), n15), h60 = this.htf.h60.slice(Math.max(0, n60 - depth), n60);
     if (n15 !== this.htf.n15 || n60 !== this.htf.n60) {
       this.htf.n15 = n15; this.htf.n60 = n60;
       const bias = (bars) => {
