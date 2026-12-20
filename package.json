@@ -1,21 +1,14 @@
 {
   "name": "goldtrader",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "XAUUSD intraday smart-money analyzer (order blocks, FVGs, S/R, trendlines, volume price analysis, star signals with RR >= 1:3).",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
+    "start": "npx --yes serve -l 8080 .",
     "test": "vitest run"
   },
-  "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
-  },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.7.0",
-    "vite": "^6.4.6",
     "vitest": "^3.2.7"
   }
 }

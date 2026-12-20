@@ -1,27 +1,122 @@
-# GoldTrader
+# GoldTrader: XAUUSD intraday smart-money analyzer
 
-A React app for following gold futures (COMEX GC): a price chart, key contract stats, a watchlist of contract months and a position tracker with live P&L.
+A single-page web app that analyses gold (XAUUSD) on 1-minute and 5-minute candles. It draws order blocks, fair value gaps, major support/resistance and trendlines, uses volume with price, marks high-probability entry candles with a ★, and alerts only when a setup offers a risk:reward of 1:3 or better.
 
-> **Prices are simulated sample data** for now (`src/data/market.js`). Nothing here is a live feed or trading advice.
+> **This is an analysis tool, not financial advice.** Signals can and do fail. Always use a stop-loss.
 
-## Run it
+Built with plain HTML, CSS and JavaScript ES modules (no build step) and TradingView's open-source [Lightweight Charts](https://github.com/tradingview/lightweight-charts) v5.3.0, loaded from jsDelivr.
+
+---
+
+## 1. Run it
+
+ES modules don't load from `file://`, so serve the folder with any static server:
+
+```bash
+cd goldtrader
+python3 -m http.server 8080        # or: npx serve -l 8080 .
+# open http://localhost:8080
+```
+
+Add `#demo` to the address (`http://localhost:8080/#demo`) to try it with the simulated feed. `#demo5m` opens the simulated feed on 5m.
+
+Tests (detectors, risk manager, no-repaint check):
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm test         # P&L and stats tests
-npm run build    # static site in dist/
+npm test
 ```
 
-## Layout
+## 2. Data providers and keys
 
-| Path | What it holds |
-| --- | --- |
-| `src/App.jsx` | Page layout, price state, range and tick controls |
-| `src/components/PriceChart.jsx` | SVG price chart with hover readout |
-| `src/components/KeyStats.jsx` | Day range, 52-week range, averages, volatility |
-| `src/components/Watchlist.jsx` | Contract months and spreads |
-| `src/components/Positions.jsx` | Add/remove positions, P&L, exposure (saved in localStorage) |
-| `src/data/contracts.js` | Contract list: multipliers, ticks, sample spreads |
-| `src/data/market.js` | Simulated price history; swap for a real data source |
-| `src/lib/calc.js` | P&L, averages, volatility |
+Open **Settings → Data**, pick the provider and paste your key. Keys are stored only in your browser (localStorage) and are never in the code.
+
+| Provider | Key | Volume | Notes |
+| --- | --- | --- | --- |
+| **OANDA v20** (preferred) | Practice account token | Tick volume | XAU_USD M1/M5/M15/H1, mid prices, spread from bid/ask. Polls every 2 s. |
+| **Binance PAXGUSDT** (default) | None | Real PAXG traded volume, with taker-buy volume | Websocket `kline_1m` / `kline_5m`. PAXG is a gold-backed token (1 PAXG = 1 oz), a close proxy for spot. Trades 24/7. |
+| **Twelve Data** (fallback) | API key | Usually none for XAU/USD | Free tier: 8 requests/min, 800/day. Polls every 75 s by default, always shown as "Delayed". |
+| **Simulated** | None | Simulated | For trying the app, testing and replay. Labelled SIMULATED. |
+
+**OANDA practice token:** create a free demo account at oanda.com → log in to the demo hub → *Manage API Access* (under My Account / Tools) → *Generate* a personal access token → paste it into **OANDA token**, with **OANDA account = practice**.
+
+**Twelve Data key:** sign up at twelvedata.com → Dashboard → *API Keys* → copy the key into **Twelve Data API key**.
+
+**Telegram alerts (optional):** message `@BotFather` → `/newbot` → copy the bot token. Send any message to your new bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`. Paste both into **Settings → Alerts**.
+
+## 3. What's on screen
+
+- **Top bar:** symbol, timeframe (1m, 5m primary; 15m, 1H), live price, feed status (connected / delayed / error / market closed), spread, HTF bias, time zone (default IST), alerts, replay, settings.
+- **Price pane:** candles, session VWAP with ±1σ/±2σ bands, Asian / London / New York session shading with London-open and NY-open markers, order blocks, FVGs, S/R, reference levels, round numbers, trendlines, stars, trade plans, session volume profile (POC, VAH, VAL) on the right edge, absorption (◆) and weak-breakout (⚠) flags.
+- **Volume pane:** green/red bars, brighter when volume > 2× the 20-bar average, plus the 20-bar average.
+- **Indicator pane:** cumulative delta, RSI(14) with divergence arrows, or relative volume.
+- **Sidebar:** active setups, key levels with distance from price, position size calculator, star history, rejected setups (with the reason), notification log, backtest stats and a rule funnel.
+- **TradingView Reference tab:** the official TradingView chart for OANDA:XAUUSD, for cross-checking price.
+
+Every threshold lives in one `CONFIG` object (`js/config.js`) and is editable in **Settings**.
+
+## 4. Detection rules and tuning
+
+All detections run once per **closed** candle (`js/engine.js`). The forming candle only updates price and volume, so a confirmed star never repaints. 15m and 1H context is sliced to bars that had closed by then, so replay has no look-ahead. `test/engine.test.js` checks this.
+
+**Swings, BOS, CHoCH** (`js/structure.js`). Pivot highs/lows confirmed *right* bars later (1m 3/3, 5m 2/2, HTF 3/3). A close above the last swing high is a BOS when the trend was up and a CHoCH when it was down (mirrored for lows). HTF bias: higher highs + higher lows on 15m and 1H = long only, lower highs + lower lows = short only, disagreement = neutral.
+
+**Order blocks** (`js/detectors/orderBlocks.js`). The last opposite-colour candle before an impulse that breaks structure or displaces (body ≥ 1.5× ATR, or 2+ strong candles ≥ 0.8× ATR). Zone = high–low (or body only). Score 0–100: displacement 25, BOS/CHoCH 20, left an FVG 15, impulse volume 15, HTF alignment 15, fresh 10. States: fresh → mitigated (traded into) → invalid (closed beyond). Drawn as a narrow 15-bar box; at most 3 per side.
+
+**Fair value gaps** (`js/detectors/fvg.js`). 3-candle imbalance, at least 0.2× ATR. The box shrinks as it fills and fades when filled. The dotted midline is the 50% level (consequent encroachment). "FVG + OB" marks confluence with an order block.
+
+**Support/resistance** (`js/detectors/levels.js`). 15m and 1H swing points are clustered within 0.25× ATR. A level is major with 3+ touches or a high-volume rejection wick. Strength = touches, volume, recency and timeframe. The strongest 4 on each side are drawn, with line thickness by strength and "flip" after a break and retest. Also drawn: PDH/PDL, day open, Asian high/low, PWH/PWL (the trading day rolls at 17:00 New York) and $10 round numbers.
+
+**Trendlines** (`js/detectors/trendlines.js`). Need 3+ swing touches within 0.15× ATR, a span of 30+ bars and no close through the line. At most 2 are shown. A close through the line raises an alert when it comes on volume.
+
+**Volume price analysis** (`js/indicators.js`, `js/engine.js`). Volume spikes, RVOL against the same time of day (the 20-bar average until a previous day exists, marked `*`), VWAP bands, cumulative delta (real taker-buy volume on Binance, otherwise estimated from where the close sits in the range), session volume profile, RSI divergence, absorption (spike + body < 30% of range at a level) and weak breakouts (volume < 0.8× average).
+
+**Stars** (`js/signalEngine.js`). All of these must hold:
+1. The first tap of a fresh order block, within the last 3 bars.
+2. HTF bias agrees, or there's a CHoCH at a major HTF level.
+3. A confirmation candle: rejection wick ≥ 50%, engulfing, or CHoCH.
+4. Volume confirms. The impulse came on above-average volume, and the reaction shows either a spike with a rejection wick or absorption, or declining volume on the pullback.
+5. A liquidity sweep before entry. This one is a bonus, not a requirement.
+6. RR ≥ 1:3 to a realistic target.
+
+Grades: A+ ≥ 80, A ≥ 65, otherwise B (drawn faintly, no alert).
+
+**Trade plan** (`js/riskManager.js`). Entry is the confirmation close or the OB edge. The stop goes beyond the OB and any sweep wick, plus 0.15× ATR. TP1 is the nearest liquidity. TP2 is the next major opposing level, or failing that an unfilled opposing FVG. TP3 is an HTF level. Fixed 1:3 and 1:5 levels are also drawn. If a major level blocks the path before 1:3, the setup is rejected and logged under **Rejected setups**.
+
+**Tuning 1m vs 5m.** 1m is noisy: keep pivots at 3/3, consider a larger `fvgMinAtr` (0.3) and `obDisplacementAtr` (1.8), and a larger `slBufferAtr` (0.2), because spread is a big share of a 1m stop. On 5m, pivots of 2/2 and the defaults work. If you see no stars, open **Backtest stats → Rule funnel** to see which rule filters most setups, then loosen that one.
+
+## 5. Replay / backtest
+
+Press **Replay**. The loaded history is fed to a fresh engine candle by candle: Play/Pause, Step, speed, or **Run to end** for a fast backtest. Stats show signals, win rate (a win means TP2 was hit before the stop, with the stop checked first inside a candle), average planned RR, average result in R and the rule funnel.
+
+## 6. Known limitations
+
+- **Volume:** spot gold has no central exchange volume. OANDA's is tick volume (a count of price changes). PAXG volume is real, but it's for a crypto token and not spot or futures. Twelve Data usually has none, so volume rules are skipped and grades are capped at A.
+- **Delays:** Twelve Data's free tier is minutes behind. OANDA polls every 2 s. Binance streams. Your broker's price can differ from all of them, especially PAXG vs spot (a small premium or discount, plus weekend trading).
+- **Spread and slippage:** 1m stops are often only $1–3, so a $0.20–0.50 spread is 10–30% of the risk. The calculator shows this.
+- **Alerts need the page open:** browser notifications and Telegram are sent from this tab. Some mobile browsers only notify while the tab is visible.
+- **History depth:** 1,000 1m candles is about 16 hours, so same-time-of-day RVOL needs more history (raise **History candles**). Backtest stats only cover the loaded data, a small sample.
+- **CORS:** if a provider blocks browser requests on your network, switch provider.
+- **TradingView tab:** the official widget can't show this app's drawings; it's for price cross-checking only.
+
+## Files
+
+```
+index.html            layout
+css/style.css         dark TradingView-like theme, responsive
+js/config.js          CONFIG defaults + settings schema
+js/app.js             wiring: provider → engine → chart, sidebar, alerts, replay
+js/data/              provider.js (factory), base.js, oanda.js, twelvedata.js, binance.js, demo.js
+js/indicators.js      ATR, RSI, SMA, VWAP bands, delta, RVOL, volume profile
+js/structure.js       swings, BOS/CHoCH, HTF bias
+js/detectors/         orderBlocks.js, fvg.js, levels.js, trendlines.js
+js/signalEngine.js    star rules, grading, setup tracking, stats
+js/riskManager.js     trade plan, RR filter, position size
+js/engine.js          per-candle incremental pipeline
+js/renderer.js        Lightweight Charts panes + custom drawing primitive
+js/notifier.js        browser notifications, toasts, sound, Telegram, log
+js/replay.js          replay/backtest
+js/settings.js        settings panel
+js/time.js            time zones, sessions, trading day
+test/                 vitest tests
+```
