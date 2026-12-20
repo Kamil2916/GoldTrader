@@ -268,27 +268,29 @@ class OverlayPrimitive {
     const rr = tpD / (slD || 1e-9);
     const pnl = live ? (live.close - u.entry) * u.dir * oz : 0;
     const narrow = size.width < 520;
+    // small labels so they never dwarf the box (TradingView keeps them compact too)
+    const fs = narrow ? 8 : 9.5, lh = fs + 2;
     const pill = (lines, x, y, bg, fg, anchor) => {
-      ctx.font = "600 11px Inter, system-ui, sans-serif";
-      const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 12, h = lines.length * 14 + 6;
+      ctx.font = `600 ${fs}px Inter, system-ui, sans-serif`;
+      const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 6, h = lines.length * lh + 3;
       const cx = Math.min(Math.max(x, w / 2 + 2), size.width - w / 2 - 2);
       const top = anchor === "above" ? y - h - 3 : anchor === "below" ? y + 3 : y - h / 2;
       ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect?.(cx - w / 2, top, w, h, 3); if (!ctx.roundRect) ctx.rect(cx - w / 2, top, w, h); ctx.fill();
       ctx.fillStyle = fg; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      lines.forEach((t, k) => ctx.fillText(t, cx, top + 10 + k * 14));
+      lines.forEach((t, k) => ctx.fillText(t, cx, top + 2 + lh / 2 + k * lh));
     };
     const cx = (x1 + x2) / 2, tpAbove = yt < ye;
-    const tgt = narrow ? [`Target ${u.tp.toFixed(2)}`, `+${tpD.toFixed(2)} · $${money(tpD)}`] : [`Target: ${u.tp.toFixed(2)} · ${tpD.toFixed(2)} (${pct(tpD)}%) ${ticks(tpD)}, Amount: $${money(tpD)}`];
-    const stp = narrow ? [`Stop ${u.sl.toFixed(2)}`, `−${slD.toFixed(2)} · $${money(slD)}`] : [`Stop: ${u.sl.toFixed(2)} · ${slD.toFixed(2)} (${pct(slD)}%) ${ticks(slD)}, Amount: $${money(slD)}`];
+    const tgt = narrow ? [`TP ${u.tp.toFixed(2)} · +$${money(tpD)}`] : [`Target: ${u.tp.toFixed(2)} · ${tpD.toFixed(2)} (${pct(tpD)}%) ${ticks(tpD)}, Amount: $${money(tpD)}`];
+    const stp = narrow ? [`SL ${u.sl.toFixed(2)} · −$${money(slD)}`] : [`Stop: ${u.sl.toFixed(2)} · ${slD.toFixed(2)} (${pct(slD)}%) ${ticks(slD)}, Amount: $${money(slD)}`];
     pill(tgt, cx, yt, "#089981", "#fff", tpAbove ? "above" : "below");
     pill(stp, cx, ys, "#f23645", "#fff", tpAbove ? "below" : "above");
     const head = `${u.dir === 1 ? "LONG" : "SHORT"}${u.grade ? ` · Grade ${u.grade}` : ""} · ${narrow ? "" : "Entry "}${u.entry.toFixed(2)}`;
     const pl = `${pnl >= 0 ? "+" : "−"}$${Math.abs(pnl).toFixed(0)}`, qty = u.lots ? u.lots.toFixed(2) + " lots" : "—";
-    pill(narrow ? [head, `P&L ${pl} · ${qty}`, `RR ${rr.toFixed(2)}`] : [head, `P&L: ${pl}, Qty: ${qty}`, `Risk/Reward Ratio: ${rr.toFixed(2)}`],
+    pill(narrow ? [`RR ${rr.toFixed(2)} · ${qty} · ${pl}`] : [`${head} · Qty: ${qty}`, `P&L: ${pl} · Risk/Reward Ratio: ${rr.toFixed(2)}`],
       cx, ye, pnl >= 0 ? "#089981" : "#f23645", "#fff", "middle");
     // handles
-    const sq = (x, y) => { ctx.fillStyle = "#131722"; ctx.strokeStyle = "#2962ff"; ctx.lineWidth = 2; ctx.fillRect(x - 5, y - 5, 10, 10); ctx.strokeRect(x - 5, y - 5, 10, 10); };
-    const ci = (x, y) => { ctx.fillStyle = "#131722"; ctx.strokeStyle = "#2962ff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); };
+    const sq = (x, y) => { ctx.fillStyle = "#131722"; ctx.strokeStyle = "#2962ff"; ctx.lineWidth = 1.5; ctx.fillRect(x - 4, y - 4, 8, 8); ctx.strokeRect(x - 4, y - 4, 8, 8); };
+    const ci = (x, y) => { ctx.fillStyle = "#131722"; ctx.strokeStyle = "#2962ff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); };
     sq(x1, yt); sq(x1, ys); ci(x1, ye); ci(x2, ye);
   }
 
@@ -494,7 +496,7 @@ export class Renderer {
       const last = (this.state?.bars.length ?? 1) - 1;
       // wide enough in pixels for the labels: about 260px on a desktop, 190px on a phone
       const el = this.chart.chartElement?.() , w = el?.clientWidth ?? 800;
-      const bars = Math.ceil((w < 600 ? 190 : 260) / Math.max(1, this.overlay.spacing()));
+      const bars = Math.ceil((w < 600 ? 150 : 240) / Math.max(1, this.overlay.spacing()));
       const fresh = !had || u.keepPlace === false;
       u = { ...u, i1: fresh ? last - 2 : had.i1, i2: fresh ? last + bars : had.i2 };
       if (fresh) {
