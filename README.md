@@ -101,6 +101,8 @@ Pick a window (3, 5 or 15 min) and press **Urgent trade**. The app looks for the
 
 **Position tool.** The box works like TradingView's long/short tool: drag the squares to move the stop and target, the left circle or the box itself to move it, and the right circle to change its width (mouse or touch). Labels show distance, %, ticks (0.01) and $ amount for target and stop, and P&L, lots and risk/reward in the middle. Lot size follows the Position size panel, so dragging the stop keeps your risk in $ fixed. **Long** and **Short** next to the layer switches place your own box at the current price (stop max(1 ATR, $2.50), target 2R). The trade cards sit under the chart so they never cover it.
 
+**Alerts and the bell.** On the 1-minute chart every closed candle is checked for grade A and B setups, without pressing anything. Each one sends an alert (toast, sound, system notification once you tap **Enable alerts**, and Telegram if set up) and goes into the bell list next to the price, with a red unread count. Tap the bell to see them and tap one to draw it on the chart. `sw.js` is a tiny service worker so Android Chrome can show system notifications; the page must stay open for alerts (Telegram reaches you when it isn't).
+
 Rules (`js/spot.js`). Every stop is at least max(1 ATR, $2.50) and at most 3.5 ATR, so the spread stays a small share of the risk.
 
 | Setup | Fires when | Target |
@@ -156,6 +158,8 @@ js/renderer.js        Lightweight Charts panes + custom drawing primitive
 js/notifier.js        browser notifications, toasts, sound, Telegram, log
 js/replay.js          replay/backtest
 js/urgent.js          urgent trade recommendation (A+, 1:2, breakeven)
+sw.js                 service worker for system notifications on Android
+icons/                notification icon and badge
 js/spot.js            1-minute spot trade: tested rules, A/B/C grade, always an idea for 15 min
 js/settings.js        settings panel
 js/time.js            time zones, sessions, trading day

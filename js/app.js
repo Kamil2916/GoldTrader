@@ -12,7 +12,7 @@ import { stats } from "./signalEngine.js";
 import { Replay } from "./replay.js";
 import { spotMarketClosed, fmtTime } from "./time.js";
 import { recommend, urgentMessage, TEST_STATS } from "./urgent.js";
-import { spotRecommend, spotMessage, SPOT_STATS } from "./spot.js";
+import { spotRecommend, spotMessage, spotSignals, RULES, SPOT_STATS } from "./spot.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -120,6 +120,7 @@ function closeBar(bar) {
   handleEvents(events, false);
   urgentEvents(events);
   spotOnClose();
+  spotAuto();
   refreshPanels();
 }
 
@@ -729,6 +730,96 @@ function trackSpot(bar) {
 }
 
 $("spotBtn").addEventListener("click", runSpot);
+
+// ------------------------------------------------------- spot trade alerts ---
+// Every closed 1m candle is checked for grade A and B spot setups. Each one sends a
+// notification and lands in the bell list with a red unread count.
+const ALERTS_KEY = "xau-spot-alerts-v1";
+const AL = (() => { try { return JSON.parse(localStorage.getItem(ALERTS_KEY)) || { list: [], unread: 0 }; } catch { return { list: [], unread: 0 }; } })();
+const saveAlerts = () => { try { localStorage.setItem(ALERTS_KEY, JSON.stringify(AL)); } catch { /* ignore */ } };
+
+function spotAuto() {
+  const E = S.engine;
+  if (S.tf !== "1m" || !E || E.bars.length < 30) return;
+  const s = spotSignals(E)[0];
+  if (!s) return;
+  const key = `spot-auto-${s.time}-${s.type}-${s.dir}`;
+  if (AL.list.some((a) => a.key === key)) return;
+  const rule = RULES[s.type], side = s.dir === 1 ? "BUY" : "SELL";
+  const a = { key, t: s.time + 60, grade: rule.grade, name: rule.name, dir: s.dir, entry: s.entry, sl: s.sl, tp: s.tp, rr: s.rr, risk: s.risk, replay: !!S.replay };
+  AL.list.unshift(a);
+  AL.list = AL.list.slice(0, 50);
+  AL.unread++;
+  saveAlerts();
+  renderBell(true);
+  notifier.notify({
+    key, kind: "signal", force: true,
+    title: `Spot ${a.grade} ${side} triggered: ${rule.name}`,
+    body: `XAUUSD 1m ${side} ${f2(s.entry)} | SL ${f2(s.sl)} | TP ${f2(s.tp)} | RR 1:${s.rr.toFixed(1)}`,
+    entry: { dir: s.dir, grade: a.grade, rr: s.rr },
+  });
+}
+
+function renderBell(ring = false) {
+  const dot = $("bellDot");
+  dot.hidden = AL.unread === 0;
+  dot.textContent = AL.unread > 9 ? "9+" : String(AL.unread);
+  $("bellBtn").setAttribute("aria-label", `Spot trade alerts${AL.unread ? `, ${AL.unread} new` : ""}`);
+  if (ring) { const b = $("bellBtn"); b.classList.remove("ring"); void b.offsetWidth; b.classList.add("ring"); }
+  if (!$("bellPanel").hidden) renderBellList();
+}
+
+function renderBellList() {
+  const list = $("bellList");
+  if (!AL.list.length) { list.replaceChildren(el("p", "muted small", "No alerts yet. They appear here when a grade A or B setup fires on the 1-minute chart.")); return; }
+  list.replaceChildren(...AL.list.map((a, k) => {
+    const b = el("button", "balert" + (a.unread ? " unread" : ""));
+    const g = el("span", "sgrade" + (a.grade === "B" ? " bg-B" : ""), a.grade);
+    const side = a.dir === 1 ? "BUY" : "SELL";
+    const l1 = el("span", a.dir === 1 ? "long" : "short", `${side} · ${a.name} · ${fmtTime(a.t, cfg.timezone)}${a.replay ? " (replay)" : ""}`);
+    const l2 = el("span", "bl2", `Entry ${f2(a.entry)} · SL ${f2(a.sl)} · TP ${f2(a.tp)} · 1:${a.rr.toFixed(1)}`);
+    b.append(g, l1, l2);
+    b.addEventListener("click", () => showAlert(AL.list[k]));
+    return b;
+  }));
+}
+
+function openBell(open) {
+  const p = $("bellPanel");
+  p.hidden = !open;
+  $("bellBtn").setAttribute("aria-expanded", String(open));
+  if (open) {
+    // what was unread is highlighted this time, then marked read
+    AL.list.forEach((a, k) => { a.unread = k < AL.unread; });
+    AL.unread = 0;
+    renderBell();                       // also redraws the list with the new ones highlighted
+    AL.list.forEach((a) => { a.unread = false; });
+    saveAlerts();
+  }
+}
+
+/** Draw an alert's trade on the chart with the position box and card. */
+function showAlert(a) {
+  openBell(false);
+  if (S.tf !== "1m") { document.querySelector('[data-tf="1m"]')?.click(); }
+  clearUrgent();
+  setSpot({
+    kind: "now", grade: a.grade, dir: a.dir, createdAt: a.t, expiresAt: a.t + 15 * 60, price: a.entry,
+    plan: { type: "alert", dir: a.dir, entry: a.entry, sl: a.sl, tp: a.tp, risk: a.risk, rr: a.rr },
+    reasons: [`${a.name} fired at ${fmtTime(a.t, cfg.timezone)} (${a.dir === 1 ? "long" : "short"})`, "Levels as alerted; check that price is still near the entry before you act."],
+  }, true, false);
+  showChartOnPhone();
+}
+
+$("bellBtn").addEventListener("click", (e) => { e.stopPropagation(); openBell($("bellPanel").hidden); });
+$("bellClose").addEventListener("click", () => openBell(false));
+$("bellClear").addEventListener("click", () => { AL.list = []; AL.unread = 0; saveAlerts(); renderBell(); });
+document.addEventListener("click", (e) => { if (!$("bellPanel").hidden && !e.target.closest(".bellwrap")) openBell(false); });
+navigator.serviceWorker?.addEventListener?.("message", (e) => { if (e.data?.type === "open-alerts") openBell(true); });
+if (location.hash === "#alerts") setTimeout(() => openBell(true), 500);
+renderBell();
+// a service worker lets Android show system notifications; harmless where unsupported
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 $("toolLong").addEventListener("click", () => placeManual(1));
 $("toolShort").addEventListener("click", () => placeManual(-1));
 $("sPlus").addEventListener("click", () => showSpot(true));
@@ -762,7 +853,7 @@ function replayUI() {
 function replayStep(ev) {
   if (ev) {
     const bar = S.engine.bars[S.engine.bars.length - 1];
-    renderer.appendClosed(S.engine); handleEvents(ev, true); urgentEvents(ev); trackUrgent(bar); spotOnClose(); trackSpot(bar);
+    renderer.appendClosed(S.engine); handleEvents(ev, true); urgentEvents(ev); trackUrgent(bar); spotOnClose(); spotAuto(); trackSpot(bar);
   }
   replayUI();
 }

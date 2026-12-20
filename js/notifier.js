@@ -46,10 +46,19 @@ export class Notifier {
     this.toast(title, body, kind);
     if (this.cfg.soundOn) this.beep(false, kind);
     if (this.cfg.browserNotify && this.permission === "granted") {
-      try { new Notification(title, { body, tag: key || undefined }); } catch { /* some mobile browsers need a service worker */ }
+      this.systemNotify(title, { body, tag: key || undefined, icon: "icons/bell-192.png", badge: "icons/badge-96.png", renotify: true });
     }
     if (this.cfg.telegramToken && this.cfg.telegramChatId) this.telegram(`${title}\n${body}`);
     return true;
+  }
+
+  /** System notification: through the service worker when there is one (needed on Android). */
+  async systemNotify(title, opts) {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration?.();
+      if (reg) { await reg.showNotification(title, opts); return; }
+    } catch { /* fall through */ }
+    try { new Notification(title, opts); } catch { /* not supported here */ }
   }
 
   /** Update a log entry's outcome (TP/SL hit). */

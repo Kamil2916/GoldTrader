@@ -19,6 +19,17 @@
       <button data-tf="1h">1H</button>
     </div>
     <div class="px"><span id="price">—</span><span id="chg" class="muted"></span></div>
+    <div class="bellwrap">
+      <button id="bellBtn" class="bell" aria-label="Spot trade alerts" aria-expanded="false" title="Grade A and B spot trade alerts">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>
+        <span id="bellDot" class="belldot" hidden>0</span>
+      </button>
+      <div id="bellPanel" class="bellpanel" hidden>
+        <div class="bphead"><b>Spot trade alerts</b><span><button id="bellClear" class="small">Clear</button> <button id="bellClose" class="small" aria-label="Close">×</button></span></div>
+        <p class="muted small">Grade A and B setups on the 1-minute chart, sent the moment the candle closes. Tap one to draw it on the chart. Keep this page open (or set up Telegram in Settings) to get them.</p>
+        <div id="bellList"></div>
+      </div>
+    </div>
     <div class="meta">
       <span id="status" class="status loading"><i></i><span>Loading</span></span>
       <span id="spread" class="muted">Spread —</span>
