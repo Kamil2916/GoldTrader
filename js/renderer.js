@@ -231,11 +231,47 @@ class OverlayPrimitive {
     lab(`Breakeven at ${u.be.toFixed(2)}`, u.be, "#d1d4dc");
   }
 
+  // spot trade: TradingView-style position box with the numbers written inside it
+  drawSpot(ctx, size) {
+    const u = this.r.spot;
+    if (!u) return;
+    const last = this.r.state?.bars.length ?? 0;
+    const x1 = this.x(Math.max(0, last - 3)) ?? size.width * 0.6;
+    const x2 = Math.max(x1 + 230, size.width - 8);
+    const y = (p) => this.y(p), ye = y(u.entry), ys = y(u.sl), yt = y(u.tp);
+    if ([ye, ys, yt].some((v) => v == null)) return;
+    this.box(ctx, x1, x2, ye, yt, "rgba(38,166,154,0.28)", "rgba(38,166,154,0.95)");
+    this.box(ctx, x1, x2, ye, ys, "rgba(239,83,80,0.28)", "rgba(239,83,80,0.95)");
+    this.hline(ctx, x1, x2, ye, "#f0b90b", 2);
+    const sgn = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
+    const money = (v) => (u.oz ? ` · ${v >= 0 ? "+" : "−"}$${Math.abs(v * u.oz).toFixed(0)}` : "");
+    const cx = (x1 + x2) / 2;
+    const text = (t, yy, col, bold) => {
+      ctx.font = `${bold ? "700 " : ""}12px Inter, system-ui, sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = col; ctx.fillText(t, cx, yy);
+    };
+    const tpMove = Math.abs(u.tp - u.entry), slMove = Math.abs(u.entry - u.sl);
+    // numbers sit inside each box, or just outside it when the box is too thin
+    const gIn = Math.abs(yt - ye) > 34, rIn = Math.abs(ys - ye) > 34, up = yt < ye;
+    const gy = gIn ? (yt + ye) / 2 : yt + (up ? -10 : 10);
+    const ry = rIn ? (ys + ye) / 2 : ys + (up ? 10 : -10);
+    text(`TARGET ${u.tp.toFixed(2)}`, gy - (gIn ? 8 : 0), "#b8f5e6", true);
+    if (gIn) text(`${sgn(tpMove)} · ${u.rr.toFixed(1)}R${money(tpMove)}`, gy + 8, "#d1f7ee");
+    text(`STOP ${u.sl.toFixed(2)}`, ry - (rIn ? 8 : 0), "#ffd0cf", true);
+    if (rIn) text(`${sgn(-slMove)} · 1R${money(-slMove)}`, ry + 8, "#ffe1e0");
+    const tag = `${u.dir === 1 ? "BUY" : "SELL"} ${u.kind === "limit" ? "LIMIT" : "NOW"} ${u.entry.toFixed(2)} · RR 1:${u.rr.toFixed(1)} · Grade ${u.grade}${u.lots ? ` · ${u.lots.toFixed(2)} lots` : ""}`;
+    ctx.font = "700 12px Inter, system-ui, sans-serif";
+    const w = ctx.measureText(tag).width + 12;
+    ctx.fillStyle = "#f0b90b"; ctx.fillRect(cx - w / 2, ye - 9, w, 18);
+    text(tag, ye, "#131722", true);
+  }
+
   // layer: stars and volume/price markers --------------------------------------
   drawTop(ctx, size) {
     const s = this.r.state, L = this.r.layers;
     if (!s || !this.chart) return;
     this.drawUrgent(ctx, size);
+    this.drawSpot(ctx, size);
     const { from, to } = this.range();
     if (L.stars) {
       for (const st of s.setups) {
@@ -282,6 +318,7 @@ export class Renderer {
     this.indicator = "delta";
     this.state = null;
     this.urgent = null;
+    this.spot = null;
     const fmt = (t, o) => new Date(t * 1000).toLocaleString("en-GB", { timeZone: this.tz, hourCycle: "h23", ...o });
     this.chart = createChart(el, {
       autoSize: true,
@@ -414,7 +451,22 @@ export class Renderer {
     if (s && this.layers.sr) out.push(...s.major.map((l) => axisView(this, l.price, l.price.toFixed(2), l.role === "support" ? "#16a34a" : "#dc2626")));
     const u = this.urgent;
     if (u) out.push(axisView(this, u.entry, u.entry.toFixed(2), "#b8860b"), axisView(this, u.sl, u.sl.toFixed(2), "#dc2626"), axisView(this, u.tp, u.tp.toFixed(2), "#16a34a"));
+    const sp = this.spot;
+    if (sp) out.push(axisView(this, sp.entry, sp.entry.toFixed(2), "#b8860b"), axisView(this, sp.sl, sp.sl.toFixed(2), "#dc2626"), axisView(this, sp.tp, sp.tp.toFixed(2), "#16a34a"));
     return out;
+  }
+
+  /** Spot-trade position box: pass a plan to draw, or null to remove it. */
+  setSpot(u) {
+    const had = !!this.spot;
+    this.spot = u;
+    // make room on the right for the box and its numbers, like a TradingView position tool
+    if (!!u !== had) {
+      const ts = this.chart.timeScale();
+      ts.applyOptions({ rightOffset: u ? 45 : 15 });
+      ts.scrollToRealTime();
+    }
+    this.refresh();
   }
 
   /** Urgent-trade lines: pass a plan to draw, or null to go back to normal. */

@@ -49,6 +49,24 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-
 .urgentBtn:hover { border-color: #fff; }
 .ucard { position: absolute; z-index: 6; left: 10px; top: 28px; width: min(330px, calc(100% - 24px)); background: rgba(30, 34, 45, 0.97); border: 1px solid #f0b90b; border-radius: 8px; padding: 10px 12px; font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
 .ucard[hidden] { display: none; }
+.spotBtn { background: #26a69a; border-color: #26a69a; color: #fff; font-weight: 700; }
+.spotBtn:hover { border-color: #fff; }
+.scard { border-color: #26a69a; width: min(300px, calc(100% - 24px)); }
+.scard[data-grade="B"] { border-color: #f0b90b; }
+.scard[data-grade="C"] { border-color: #787b86; }
+.stitle { display: inline-flex; align-items: center; gap: 8px; }
+.sgrade { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border-radius: 6px; font-weight: 800; font-size: 15px; background: #26a69a; color: #fff; }
+.scard[data-grade="B"] .sgrade { background: #f0b90b; color: #131722; }
+.scard[data-grade="C"] .sgrade, .scard[data-grade="-"] .sgrade { background: #434651; color: #d1d4dc; }
+.swarn { margin: 4px 0 6px; padding: 6px 8px; border-radius: 6px; background: rgba(120, 123, 134, 0.18); color: #d1d4dc; }
+.spos { display: grid; border-radius: 6px; overflow: hidden; margin: 6px 0; font-variant-numeric: tabular-nums; }
+.spos > div { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "k v" "d d"; gap: 0 8px; padding: 7px 10px; }
+.spos > div > span:first-child { grid-area: k; }
+.spos > div > b { grid-area: v; font-size: 15px; }
+.spos > div > span:last-child { grid-area: d; font-size: 11px; opacity: 0.9; }
+.spos-tp { background: rgba(38, 166, 154, 0.3); border: 1px solid #26a69a; color: #c8f7ec; }
+.spos-sl { background: rgba(239, 83, 80, 0.3); border: 1px solid #ef5350; color: #ffd6d5; }
+.spos-en { background: #f0b90b; color: #131722; font-weight: 600; }
 .uhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .uhead b { font-size: 14px; }
 .ubtns { display: flex; gap: 4px; }

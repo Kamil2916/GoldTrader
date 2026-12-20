@@ -95,6 +95,33 @@ Pick a window (3, 5 or 15 min) and press **Urgent trade**. The app looks for the
 
 **+** draws entry, stop-loss, take-profit and the breakeven level on the chart. **−** removes them and returns the chart to normal. The app alerts when price reaches the entry, when 1R is reached (move the stop to breakeven), when TP or SL is hit, and when the window runs out.
 
+## 5b. Spot trade (1-minute)
+
+**Spot trade 1m** switches to the 1-minute chart and always gives one trade idea for the next 15 minutes, with a grade. The card and the chart show it as a position box: green take-profit zone, red stop-loss zone, the entry line, RR, distance in $ and R, and lot size from the Position size panel. **+** draws the box, **−** removes it, **×** closes the card. For 15 minutes the card keeps watching and upgrades itself (with an alert) if a better graded setup fires.
+
+Rules (`js/spot.js`). Every stop is at least max(1 ATR, $2.50) and at most 3.5 ATR, so the spread stays a small share of the risk.
+
+| Setup | Fires when | Target |
+| --- | --- | --- |
+| FVG tap | first tap of an open fair value gap, London/NY hours, relative volume >= 1.5, rejection wick >= 50%, room >= 3R | 3R |
+| VWAP pullback | price held one side of VWAP for 5 candles, dips to VWAP and closes back, HTF bias agrees, relative volume >= 1.2, wick >= 50% | 1.5R |
+| VWAP 2σ band fade | candle pokes outside the 2σ band and closes back in, London/NY hours, wick >= 50%, room >= 2R | 2R |
+
+Grades: **A** = FVG tap or VWAP pullback on the last closed candle. **B** = band fade, or a tested setup forming within reach (enter only after a confirmation candle). **C** = nothing tested within 15 minutes; the card says "no trade" is the recommendation and shows the least-bad idea.
+
+Backtest of this exact code on real XAUUSD 1m candles (Dukascopy ticks), cost = real spread + $0.10 per trade. Tuned on Aug 3 – Nov 4 2026, then tested once on Nov 5 – Dec 4 2026:
+
+| | Tuning months | Test month |
+| --- | --- | --- |
+| All A/B signals, one at a time | 138 trades, 52% wins, +0.33R/trade | 44 trades, 48% wins, +0.25R/trade |
+| FVG tap (A) | 42, 43%, +0.38R | 12, 50%, +0.82R |
+| VWAP pullback (A) | 39, 59%, +0.22R | 13, 69%, +0.53R |
+| Band fade (B) | 57, 54%, +0.37R | 19, 32%, −0.31R |
+| Button pressed every 15 min, grade B taken after confirmation | 139, 37%, +0.01R | 46, 39%, +0.12R |
+| Button pressed every 15 min, grade C taken | 1537, 35%, −0.21R | 409, 31%, −0.29R |
+
+Read this honestly: the test month is small (the ±1 standard-error band on +0.25R is about ±0.24R), and grade C loses money. "Always a trade" and "high win rate" pull against each other; the edge is only in A (and maybe B) signals, which show up a few times a day.
+
 ## 6. Replay / backtest
 
 Press **Replay**. The loaded history is fed to a fresh engine candle by candle: Play/Pause, Step, speed, or **Run to end** for a fast backtest. Stats show signals, win rate (a win means TP2 was hit before the stop, with the stop checked first inside a candle), average planned RR, average result in R and the rule funnel.
@@ -127,6 +154,7 @@ js/renderer.js        Lightweight Charts panes + custom drawing primitive
 js/notifier.js        browser notifications, toasts, sound, Telegram, log
 js/replay.js          replay/backtest
 js/urgent.js          urgent trade recommendation (A+, 1:2, breakeven)
+js/spot.js            1-minute spot trade: tested rules, A/B/C grade, always an idea for 15 min
 js/settings.js        settings panel
 js/time.js            time zones, sessions, trading day
 test/                 vitest tests

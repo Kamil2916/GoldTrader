@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>XAUUSD smart-money analyzer</title>
-  <meta name="claude:search" content="A dark, TradingView-style web app that analyses the gold chart (XAUUSD) on 1-minute and 5-minute candles, with an urgent-trade button that suggests the best A+ entry, stop and target for the next few minutes. It draws order blocks, fair value gaps, support and resistance, trendlines, VWAP and a session volume profile, marks entry candles with stars, plans trades with stop and targets, and sends alerts only when risk to reward is 1:3 or better. Includes a replay and backtest mode and a TradingView reference chart.">
+  <meta name="claude:search" content="A dark, TradingView-style web app that analyses the gold chart (XAUUSD) on 1-minute and 5-minute candles, with an urgent-trade button that suggests the best A+ entry, stop and target for the next few minutes, and a 1-minute spot-trade button that always gives a graded trade idea for the next 15 minutes inside a green take-profit and red stop-loss box. It draws order blocks, fair value gaps, support and resistance, trendlines, VWAP and a session volume profile, marks entry candles with stars, plans trades with stop and targets, and sends alerts only when risk to reward is 1:3 or better. Includes a replay and backtest mode and a TradingView reference chart.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
@@ -38,6 +38,7 @@
         <select id="urgentWin" aria-label="Urgent trade window"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="15">15 min</option></select>
         <button id="urgentBtn" class="urgentBtn">Urgent trade</button>
       </span>
+      <button id="spotBtn" class="spotBtn" title="1-minute chart: best graded trade idea for the next 15 minutes">Spot trade 1m</button>
       <button id="notifyBtn" title="Enable browser notifications and sound">Enable alerts</button>
       <button id="replayBtn">Replay</button>
       <button id="settingsBtn" aria-controls="settings">Settings</button>
@@ -89,6 +90,17 @@
           </span>
         </div>
         <div id="uBody"></div>
+      </div>
+      <div id="spotCard" class="ucard scard" hidden>
+        <div class="uhead">
+          <span class="stitle"><span id="sGrade" class="sgrade">A</span><b id="sTitle">Spot trade</b></span>
+          <span class="ubtns">
+            <button id="sPlus" title="Show the trade box on the chart" aria-label="Show on chart">+</button>
+            <button id="sMinus" title="Remove the trade box and go back to normal" aria-label="Remove from chart">−</button>
+            <button id="sClose" aria-label="Close">×</button>
+          </span>
+        </div>
+        <div id="sBody"></div>
       </div>
       <div id="chart"></div>
       <div class="volnote muted" id="volnote"></div>
