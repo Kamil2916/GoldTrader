@@ -85,11 +85,21 @@ Grades: A+ ≥ 80, A ≥ 65, otherwise B (drawn faintly, no alert).
 
 **Tuning 1m vs 5m.** 1m is noisy: keep pivots at 3/3, consider a larger `fvgMinAtr` (0.3) and `obDisplacementAtr` (1.8), and a larger `slBufferAtr` (0.2), because spread is a big share of a 1m stop. On 5m, pivots of 2/2 and the defaults work. If you see no stars, open **Backtest stats → Rule funnel** to see which rule filters most setups, then loosen that one.
 
-## 5. Replay / backtest
+## 5. Urgent trade
+
+Pick a window (3, 5 or 15 min) and press **Urgent trade**. The app looks for the best A+ trade using the rules that tested best on 6 months of real 1m gold data: **A+ only, target 1:2, stop to breakeven once price reaches 1R**. That came to 43% wins and about +4.6R per 10 trades after costs. That's a past result only.
+
+- **At market now:** an A+ star confirmed on the last candle. Entry is the live price, with the star's stop.
+- **Limit order:** no star yet, but a fresh A+-capable order block on the HTF-bias side is within a typical move for the window (ATR × √candles), and has room to 1:3 before an opposing major level. Wait for the confirmation candle before entering.
+- **No A+ trade:** the card says why, for example a neutral HTF bias or setups that are too far away.
+
+**+** draws entry, stop-loss, take-profit and the breakeven level on the chart. **−** removes them and returns the chart to normal. The app alerts when price reaches the entry, when 1R is reached (move the stop to breakeven), when TP or SL is hit, and when the window runs out.
+
+## 6. Replay / backtest
 
 Press **Replay**. The loaded history is fed to a fresh engine candle by candle: Play/Pause, Step, speed, or **Run to end** for a fast backtest. Stats show signals, win rate (a win means TP2 was hit before the stop, with the stop checked first inside a candle), average planned RR, average result in R and the rule funnel.
 
-## 6. Known limitations
+## 7. Known limitations
 
 - **Volume:** spot gold has no central exchange volume. OANDA's is tick volume (a count of price changes). PAXG volume is real, but it's for a crypto token and not spot or futures. Twelve Data usually has none, so volume rules are skipped and grades are capped at A.
 - **Delays:** Twelve Data's free tier is minutes behind. OANDA polls every 2 s. Binance streams. Your broker's price can differ from all of them, especially PAXG vs spot (a small premium or discount, plus weekend trading).
@@ -116,6 +126,7 @@ js/engine.js          per-candle incremental pipeline
 js/renderer.js        Lightweight Charts panes + custom drawing primitive
 js/notifier.js        browser notifications, toasts, sound, Telegram, log
 js/replay.js          replay/backtest
+js/urgent.js          urgent trade recommendation (A+, 1:2, breakeven)
 js/settings.js        settings panel
 js/time.js            time zones, sessions, trading day
 test/                 vitest tests

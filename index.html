@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>XAUUSD smart-money analyzer</title>
-  <meta name="claude:search" content="A dark, TradingView-style web app that analyses the gold chart (XAUUSD) on 1-minute and 5-minute candles. It draws order blocks, fair value gaps, support and resistance, trendlines, VWAP and a session volume profile, marks entry candles with stars, plans trades with stop and targets, and sends alerts only when risk to reward is 1:3 or better. Includes a replay and backtest mode and a TradingView reference chart.">
+  <meta name="claude:search" content="A dark, TradingView-style web app that analyses the gold chart (XAUUSD) on 1-minute and 5-minute candles, with an urgent-trade button that suggests the best A+ entry, stop and target for the next few minutes. It draws order blocks, fair value gaps, support and resistance, trendlines, VWAP and a session volume profile, marks entry candles with stars, plans trades with stop and targets, and sends alerts only when risk to reward is 1:3 or better. Includes a replay and backtest mode and a TradingView reference chart.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
@@ -34,6 +34,10 @@
         <option value="Asia/Singapore">Singapore</option>
         <option value="Asia/Tokyo">Tokyo</option>
       </select>
+      <span class="urgent">
+        <select id="urgentWin" aria-label="Urgent trade window"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="15">15 min</option></select>
+        <button id="urgentBtn" class="urgentBtn">Urgent trade</button>
+      </span>
       <button id="notifyBtn" title="Enable browser notifications and sound">Enable alerts</button>
       <button id="replayBtn">Replay</button>
       <button id="settingsBtn" aria-controls="settings">Settings</button>
@@ -75,6 +79,17 @@
         <button id="rpExit">Exit replay</button>
       </div>
       <div id="legend" class="legend"></div>
+      <div id="urgentCard" class="ucard" hidden>
+        <div class="uhead">
+          <b id="uTitle">Urgent trade</b>
+          <span class="ubtns">
+            <button id="uPlus" title="Show entry, SL and TP on the chart" aria-label="Show on chart">+</button>
+            <button id="uMinus" title="Remove the lines and go back to normal" aria-label="Remove from chart">−</button>
+            <button id="uClose" aria-label="Close">×</button>
+          </span>
+        </div>
+        <div id="uBody"></div>
+      </div>
       <div id="chart"></div>
       <div class="volnote muted" id="volnote"></div>
     </section>

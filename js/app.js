@@ -11,6 +11,7 @@ import { positionSize } from "./riskManager.js";
 import { stats } from "./signalEngine.js";
 import { Replay } from "./replay.js";
 import { spotMarketClosed, fmtTime } from "./time.js";
+import { recommend, urgentMessage, TEST_STATS } from "./urgent.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -21,11 +22,12 @@ let cfg = loadConfig();
 if (location.hash.startsWith("#demo")) cfg.provider = "demo";
 const S = {
   tf: location.hash === "#demo5m" ? "5m" : "1m", provider: null, engine: null, forming: null, unsubs: [], h15: [], h60: [],
-  selected: null, replay: null, loadId: 0, lastStatus: null,
+  selected: null, replay: null, loadId: 0, lastStatus: null, urgent: null,
 };
 
 const renderer = new Renderer($("chart"), cfg);
 $("chart").appendChild($("legend"));
+$("chart").appendChild($("urgentCard"));
 const notifier = new Notifier(cfg, { toastEl: $("toasts"), onLog: renderLog });
 
 // ---------------------------------------------------------------- loading ---
@@ -33,6 +35,7 @@ async function start() {
   const id = ++S.loadId;
   stopLive();
   S.forming = null;
+  clearUrgent();
   setStatus({ state: "loading", message: "Loading history…" });
   let provider;
   try { provider = createProvider(cfg); }
@@ -101,6 +104,7 @@ function onCandle(bar) {
   if (S.forming && bar.time > S.forming.time) closeBar({ ...S.forming, complete: true });
   if (bar.complete) { closeBar(bar); S.forming = null; }
   else { S.forming = bar; renderer.updateForming(E, bar); onTick(bar); }
+  trackUrgent(bar);
   updatePrice();
 }
 
@@ -111,6 +115,7 @@ function closeBar(bar) {
   const events = E.push(bar);       // detections run only here, on close
   renderer.appendClosed(E);
   handleEvents(events, false);
+  urgentEvents(events);
   refreshPanels();
 }
 
@@ -411,10 +416,129 @@ renderer.chart.subscribeCrosshairMove((p) => {
     (rv != null ? `  RVOL ${rv.toFixed(1)}${E.rvol[i].sameTime ? "" : "*"}` : "") + (rsi != null ? `  RSI ${rsi.toFixed(0)}` : "") + (atr ? `  ATR ${f2(atr)}` : "");
 });
 
+// ----------------------------------------------------------- urgent trade ---
+function nowSec() {
+  const E = S.engine;
+  return S.replay && E?.bars.length ? E.bars[E.bars.length - 1].time + E.tfSec : Date.now() / 1000;
+}
+function livePrice() { const E = S.engine; return (S.forming || E?.bars[E.bars.length - 1])?.close; }
+
+function runUrgent() {
+  const E = S.engine;
+  if (!E) return;
+  const windowMin = +$("urgentWin").value;
+  const rec = recommend(E, { windowMin, price: livePrice(), cfg, nowSec: nowSec() });
+  S.urgent = { rec, shown: false, hits: {} };
+  renderer.setUrgent(null);
+  renderUrgent();
+  if (rec.kind !== "none") {
+    notifier.notify({ key: `urgent-${rec.createdAt}`, kind: "signal", force: true, title: `Urgent trade (${windowMin} min): ${rec.dir === 1 ? "LONG" : "SHORT"}`, body: urgentMessage(rec, S.tf) });
+  }
+}
+
+function showUrgent(on) {
+  const u = S.urgent;
+  if (!u || u.rec.kind === "none") return;
+  u.shown = on;
+  renderer.setUrgent(on ? { ...u.rec.plan, kind: u.rec.kind, dir: u.rec.dir } : null);
+  renderUrgent();
+}
+
+function clearUrgent() {
+  S.urgent = null;
+  renderer.setUrgent(null);
+  $("urgentCard").hidden = true;
+}
+
+function renderUrgent() {
+  const u = S.urgent, card = $("urgentCard");
+  if (!u) { card.hidden = true; return; }
+  const r = u.rec, body = $("uBody");
+  card.hidden = false;
+  $("uPlus").disabled = $("uMinus").disabled = r.kind === "none";
+  $("uPlus").setAttribute("aria-pressed", String(u.shown));
+  const side = r.dir === 1 ? "LONG" : "SHORT";
+  $("uTitle").textContent = r.kind === "now" ? `${side} at market now` : r.kind === "limit" ? `${side} limit order` : `No A+ trade in ${r.windowMin} min`;
+  $("uTitle").className = r.kind === "none" ? "" : r.dir === 1 ? "long" : "short";
+  const parts = [];
+  if (r.kind !== "none") {
+    const p = r.plan;
+    const ps = positionSize({ balance: +$("ps-balance").value || cfg.accountBalance, riskPct: +$("ps-risk").value || cfg.riskPct, stopDistance: p.risk, contractSize: +$("ps-size").value || cfg.contractSize });
+    const g = el("div", "ugrid");
+    const row = (k, v, cls) => g.append(el("span", "muted", k), el("b", cls || "", v));
+    row("Entry", f2(p.entry), "grade"); row("Stop-loss", f2(p.sl), "short"); row("Take profit (1:2)", f2(p.tp), "long");
+    row("Move SL to breakeven at", f2(p.be)); row("Risk per oz", f2(p.risk)); row("Size at your risk %", ps.lots ? `${ps.lots.toFixed(2)} lots` : "—");
+    if (p.tp2) row("Further target (TP2)", f2(p.tp2));
+    parts.push(g);
+  }
+  const state = urgentState();
+  parts.push(el("div", "ustate " + state.cls, state.text));
+  // when the plan is on the chart the card shrinks so it doesn't hide the lines
+  const details = el("details");
+  details.open = !u.shown;
+  details.append(el("summary", "muted small", u.shown ? "Why this trade" : "Why"));
+  const ul = el("ul");
+  for (const t of r.reasons) ul.append(el("li", "", t));
+  details.append(ul);
+  if (r.kind === "limit") details.append(el("p", "muted", "This is a likely setup, not a confirmed star. Enter only if a confirmation candle closes in the zone."));
+  details.append(el("p", "muted small", TEST_STATS + " Not financial advice."));
+  parts.push(details);
+  if (r.kind !== "none") parts.push(el("p", "muted small", u.shown ? "Shown on the chart. Press − to remove it." : "Press + to draw entry, SL and TP on the chart."));
+  body.replaceChildren(...parts);
+}
+
+function urgentState() {
+  const u = S.urgent, r = u.rec, h = u.hits, t = fmtTime(r.expiresAt, cfg.timezone);
+  if (h.sl) return { cls: "short", text: h.be ? "Stopped at breakeven." : "Stop-loss hit." };
+  if (h.tp) return { cls: "long", text: "Take profit (1:2) hit." };
+  if (h.be) return { cls: "long", text: "1R reached: move the stop to breakeven." };
+  if (h.entry || r.kind === "now") return { cls: "grade", text: r.kind === "now" ? `Enter now. Signal from ${fmtTime(r.createdAt, cfg.timezone)}.` : "Price reached the entry: watch for the confirmation candle." };
+  if (r.kind === "none") return { cls: "muted", text: `Checked at ${fmtTime(r.createdAt, cfg.timezone)}. Try again later or pick a longer window.` };
+  if (nowSec() > r.expiresAt) return { cls: "muted", text: `Expired at ${t}: price didn't reach the entry.` };
+  return { cls: "grade", text: `Valid until ${t} (${cfg.timezone}). Waiting for price to reach ${f2(r.plan.entry)}.` };
+}
+
+/** Follow the urgent plan on every price update. */
+function trackUrgent(bar) {
+  const u = S.urgent;
+  if (!u || u.rec.kind === "none" || u.hits.sl || u.hits.tp) return;
+  const r = u.rec, p = r.plan, d = r.dir, h = u.hits;
+  const say = (k, title, body, kind = "info") => { if (h[k]) return; h[k] = true; notifier.notify({ key: `urgent-${k}-${r.createdAt}`, kind, force: true, title, body }); };
+  const entered = r.kind === "now" || h.entry;
+  if (!entered) {
+    if (nowSec() > r.expiresAt) { if (!h.expired) { h.expired = true; renderUrgent(); } return; }
+    if (d === 1 ? bar.low <= p.entry : bar.high >= p.entry) say("entry", "Urgent trade: entry reached", `${d === 1 ? "LONG" : "SHORT"} zone at ${f2(p.entry)}. Wait for the confirmation candle.`, "approach");
+  } else {
+    const sl = h.be ? p.entry : p.sl;
+    if (d === 1 ? bar.low <= sl : bar.high >= sl) say("sl", h.be ? "Urgent trade: breakeven stop" : "Urgent trade: SL hit", `Stop at ${f2(sl)}.`, "sl");
+    else if (d === 1 ? bar.high >= p.tp : bar.low <= p.tp) say("tp", "Urgent trade: TP hit (1:2)", `Take profit at ${f2(p.tp)}.`, "tp");
+    else if (d === 1 ? bar.high >= p.be : bar.low <= p.be) say("be", "Urgent trade: 1R reached", `Move the stop to breakeven at ${f2(p.entry)}.`, "tp");
+  }
+  renderUrgent();
+}
+
+/** A real A+ star on the recommended order block confirms the limit setup. */
+function urgentEvents(events) {
+  const u = S.urgent;
+  if (!u || u.rec.kind !== "limit") return;
+  for (const ev of events) {
+    if (ev.type === "signal" && ev.setup.obId === u.rec.obId && ev.setup.grade === "A+") {
+      notifier.notify({ key: `urgent-confirm-${u.rec.createdAt}`, kind: "signal", force: true, title: "Urgent trade confirmed: A+ star", body: signalMessage(ev.setup, S.tf) });
+    }
+  }
+}
+
+$("urgentBtn").addEventListener("click", runUrgent);
+$("uPlus").addEventListener("click", () => showUrgent(true));
+$("uMinus").addEventListener("click", () => showUrgent(false));
+$("uClose").addEventListener("click", clearUrgent);
+setInterval(() => { if (S.urgent) renderUrgent(); }, 15000);
+
 // ------------------------------------------------------------------ replay ---
 function enterReplay() {
   if (!S.engine || S.engine.bars.length < 250) { toastErr("Not enough data", "Replay needs at least 250 loaded candles."); return; }
   stopLive();
+  clearUrgent();
   setStatus({ state: "delayed", message: "Replay mode (live paused)" });
   S.replay = new Replay({ cfg, tf: S.tf, hasVolume: S.provider.hasVolume, bars: S.engine.bars.slice(), h15: S.h15, h60: S.h60 });
   S.liveEngine = S.engine;
@@ -433,7 +557,7 @@ function replayUI() {
   refreshPanels();
 }
 function replayStep(ev) {
-  if (ev) { renderer.appendClosed(S.engine); handleEvents(ev, true); }
+  if (ev) { renderer.appendClosed(S.engine); handleEvents(ev, true); urgentEvents(ev); trackUrgent(S.engine.bars[S.engine.bars.length - 1]); }
   replayUI();
 }
 function exitReplay(restart = true) {

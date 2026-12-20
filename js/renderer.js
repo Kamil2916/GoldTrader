@@ -211,10 +211,31 @@ class OverlayPrimitive {
     }
   }
 
+  // urgent trade plan (shown with "+", removed with "−")
+  drawUrgent(ctx, size) {
+    const u = this.r.urgent;
+    if (!u) return;
+    const last = this.r.state?.bars.length ?? 0;
+    const x1 = this.x(Math.max(0, last - 8)) ?? 0, x2 = size.width - 80;
+    const y = (p) => this.y(p);
+    this.box(ctx, x1, x2, y(u.entry), y(u.tp), "rgba(38,166,154,0.22)", "rgba(38,166,154,0.8)");
+    this.box(ctx, x1, x2, y(u.entry), y(u.sl), "rgba(239,83,80,0.22)", "rgba(239,83,80,0.8)");
+    this.hline(ctx, x1, size.width, y(u.entry), "#f0b90b", 2);
+    this.hline(ctx, x1, size.width, y(u.sl), C.down, 2);
+    this.hline(ctx, x1, size.width, y(u.tp), C.up, 2);
+    this.hline(ctx, x1, x2, y(u.be), "rgba(255,255,255,0.6)", 1, [4, 4]);
+    const lab = (t, p, col) => this.label(ctx, t, x1 + 4, y(p), col, "left", "rgba(19,23,34,0.9)");
+    lab(`${u.dir === 1 ? "BUY" : "SELL"} ${u.kind === "now" ? "now" : "limit"} ${u.entry.toFixed(2)}`, u.entry, "#f0b90b");
+    lab(`SL ${u.sl.toFixed(2)}`, u.sl, C.down);
+    lab(`TP 1:2 ${u.tp.toFixed(2)}`, u.tp, C.up);
+    lab(`Breakeven at ${u.be.toFixed(2)}`, u.be, "#d1d4dc");
+  }
+
   // layer: stars and volume/price markers --------------------------------------
-  drawTop(ctx) {
+  drawTop(ctx, size) {
     const s = this.r.state, L = this.r.layers;
     if (!s || !this.chart) return;
+    this.drawUrgent(ctx, size);
     const { from, to } = this.range();
     if (L.stars) {
       for (const st of s.setups) {
@@ -260,6 +281,7 @@ export class Renderer {
     this.layers = { ob: true, fvg: true, sr: true, trendlines: true, stars: true, sessions: true, vwap: true, profile: true, markers: true };
     this.indicator = "delta";
     this.state = null;
+    this.urgent = null;
     const fmt = (t, o) => new Date(t * 1000).toLocaleString("en-GB", { timeZone: this.tz, hourCycle: "h23", ...o });
     this.chart = createChart(el, {
       autoSize: true,
@@ -388,10 +410,15 @@ export class Renderer {
   }
 
   axisLabels() {
-    const s = this.state;
-    if (!s || !this.layers.sr) return [];
-    return s.major.map((l) => axisView(this, l.price, l.price.toFixed(2), l.role === "support" ? "#16a34a" : "#dc2626"));
+    const s = this.state, out = [];
+    if (s && this.layers.sr) out.push(...s.major.map((l) => axisView(this, l.price, l.price.toFixed(2), l.role === "support" ? "#16a34a" : "#dc2626")));
+    const u = this.urgent;
+    if (u) out.push(axisView(this, u.entry, u.entry.toFixed(2), "#b8860b"), axisView(this, u.sl, u.sl.toFixed(2), "#dc2626"), axisView(this, u.tp, u.tp.toFixed(2), "#16a34a"));
+    return out;
   }
+
+  /** Urgent-trade lines: pass a plan to draw, or null to go back to normal. */
+  setUrgent(u) { this.urgent = u; this.refresh(); }
 
   refresh() { this.overlay.requestUpdate?.(); }
 
