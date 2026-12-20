@@ -64,6 +64,10 @@
         <label><input type="checkbox" id="l-vwap" checked> VWAP</label>
         <label><input type="checkbox" id="l-profile" checked> Volume profile</label>
         <label><input type="checkbox" id="l-markers" checked> Volume flags</label>
+        <span class="tools">
+          <button id="toolLong" class="small toolLong" title="Place a long position box at the current price; drag to adjust">Long</button>
+          <button id="toolShort" class="small toolShort" title="Place a short position box at the current price; drag to adjust">Short</button>
+        </span>
         <select id="indicator" aria-label="Indicator pane">
           <option value="delta">Cumulative delta</option>
           <option value="rsi">RSI(14) + divergence</option>
@@ -80,6 +84,8 @@
         <button id="rpExit">Exit replay</button>
       </div>
       <div id="legend" class="legend"></div>
+      <div id="chart"></div>
+      <div class="tradecards">
       <div id="urgentCard" class="ucard" hidden>
         <div class="uhead">
           <b id="uTitle">Urgent trade</b>
@@ -102,7 +108,7 @@
         </div>
         <div id="sBody"></div>
       </div>
-      <div id="chart"></div>
+      </div>
       <div class="volnote muted" id="volnote"></div>
     </section>
 

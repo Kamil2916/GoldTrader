@@ -231,39 +231,65 @@ class OverlayPrimitive {
     lab(`Breakeven at ${u.be.toFixed(2)}`, u.be, "#d1d4dc");
   }
 
-  // spot trade: TradingView-style position box with the numbers written inside it
+  // position tool (TradingView-style long/short box). Drag handles to change SL, TP,
+  // entry and width; drag inside the box to move it. Labels follow the TV layout.
+  posGeom(size) {
+    const u = this.r.spot;
+    if (!u || !this.chart) return null;
+    const x1 = this.x(u.i1), x2 = this.x(u.i2), ye = this.y(u.entry), ys = this.y(u.sl), yt = this.y(u.tp);
+    if ([x1, x2, ye, ys, yt].some((v) => v == null)) return null;
+    return { x1, x2: Math.min(x2, (size?.width ?? x2) - 2), ye, ys, yt };
+  }
+
   drawSpot(ctx, size) {
     const u = this.r.spot;
-    if (!u) return;
-    const last = this.r.state?.bars.length ?? 0;
-    const x1 = this.x(Math.max(0, last - 3)) ?? size.width * 0.6;
-    const x2 = Math.max(x1 + 230, size.width - 8);
-    const y = (p) => this.y(p), ye = y(u.entry), ys = y(u.sl), yt = y(u.tp);
-    if ([ye, ys, yt].some((v) => v == null)) return;
-    this.box(ctx, x1, x2, ye, yt, "rgba(38,166,154,0.28)", "rgba(38,166,154,0.95)");
-    this.box(ctx, x1, x2, ye, ys, "rgba(239,83,80,0.28)", "rgba(239,83,80,0.95)");
-    this.hline(ctx, x1, x2, ye, "#f0b90b", 2);
-    const sgn = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
-    const money = (v) => (u.oz ? ` · ${v >= 0 ? "+" : "−"}$${Math.abs(v * u.oz).toFixed(0)}` : "");
-    const cx = (x1 + x2) / 2;
-    const text = (t, yy, col, bold) => {
-      ctx.font = `${bold ? "700 " : ""}12px Inter, system-ui, sans-serif`;
-      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = col; ctx.fillText(t, cx, yy);
+    const g = this.posGeom(size);
+    if (!u || !g) return;
+    this.r._posSize = size;
+    const { x1, x2, ye, ys, yt } = g;
+    const live = this.r.state?.bars.at(-1);
+    this.box(ctx, x1, x2, ye, yt, "rgba(38,166,154,0.22)", null);
+    this.box(ctx, x1, x2, ye, ys, "rgba(239,83,80,0.22)", null);
+    // dashed line from the entry to the current price, like TradingView
+    const li = (this.r.state?.bars.length ?? 0) - 1;
+    if (live && li >= u.i1) {
+      const xl = this.x(li), yl = this.y(live.close);
+      if (xl != null && yl != null) {
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(209,212,220,0.7)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x1, ye); ctx.lineTo(Math.min(xl, x2), yl); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    this.hline(ctx, x1, x2, ye, "rgba(209,212,220,0.9)", 1);
+
+    const oz = u.oz || 0, pct = (d) => ((d / u.entry) * 100).toFixed(3);
+    const tpD = Math.abs(u.tp - u.entry), slD = Math.abs(u.entry - u.sl);
+    const ticks = (d) => Math.round(d / 0.01);
+    const money = (d) => (oz ? (d * oz).toFixed(0) : "—");
+    const rr = tpD / (slD || 1e-9);
+    const pnl = live ? (live.close - u.entry) * u.dir * oz : 0;
+    const narrow = size.width < 520;
+    const pill = (lines, x, y, bg, fg, anchor) => {
+      ctx.font = "600 11px Inter, system-ui, sans-serif";
+      const w = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 12, h = lines.length * 14 + 6;
+      const cx = Math.min(Math.max(x, w / 2 + 2), size.width - w / 2 - 2);
+      const top = anchor === "above" ? y - h - 3 : anchor === "below" ? y + 3 : y - h / 2;
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect?.(cx - w / 2, top, w, h, 3); if (!ctx.roundRect) ctx.rect(cx - w / 2, top, w, h); ctx.fill();
+      ctx.fillStyle = fg; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      lines.forEach((t, k) => ctx.fillText(t, cx, top + 10 + k * 14));
     };
-    const tpMove = Math.abs(u.tp - u.entry), slMove = Math.abs(u.entry - u.sl);
-    // numbers sit inside each box, or just outside it when the box is too thin
-    const gIn = Math.abs(yt - ye) > 34, rIn = Math.abs(ys - ye) > 34, up = yt < ye;
-    const gy = gIn ? (yt + ye) / 2 : yt + (up ? -10 : 10);
-    const ry = rIn ? (ys + ye) / 2 : ys + (up ? 10 : -10);
-    text(`TARGET ${u.tp.toFixed(2)}`, gy - (gIn ? 8 : 0), "#b8f5e6", true);
-    if (gIn) text(`${sgn(tpMove)} · ${u.rr.toFixed(1)}R${money(tpMove)}`, gy + 8, "#d1f7ee");
-    text(`STOP ${u.sl.toFixed(2)}`, ry - (rIn ? 8 : 0), "#ffd0cf", true);
-    if (rIn) text(`${sgn(-slMove)} · 1R${money(-slMove)}`, ry + 8, "#ffe1e0");
-    const tag = `${u.dir === 1 ? "BUY" : "SELL"} ${u.kind === "limit" ? "LIMIT" : "NOW"} ${u.entry.toFixed(2)} · RR 1:${u.rr.toFixed(1)} · Grade ${u.grade}${u.lots ? ` · ${u.lots.toFixed(2)} lots` : ""}`;
-    ctx.font = "700 12px Inter, system-ui, sans-serif";
-    const w = ctx.measureText(tag).width + 12;
-    ctx.fillStyle = "#f0b90b"; ctx.fillRect(cx - w / 2, ye - 9, w, 18);
-    text(tag, ye, "#131722", true);
+    const cx = (x1 + x2) / 2, tpAbove = yt < ye;
+    const tgt = narrow ? [`Target ${u.tp.toFixed(2)}`, `+${tpD.toFixed(2)} · $${money(tpD)}`] : [`Target: ${u.tp.toFixed(2)} · ${tpD.toFixed(2)} (${pct(tpD)}%) ${ticks(tpD)}, Amount: $${money(tpD)}`];
+    const stp = narrow ? [`Stop ${u.sl.toFixed(2)}`, `−${slD.toFixed(2)} · $${money(slD)}`] : [`Stop: ${u.sl.toFixed(2)} · ${slD.toFixed(2)} (${pct(slD)}%) ${ticks(slD)}, Amount: $${money(slD)}`];
+    pill(tgt, cx, yt, "#089981", "#fff", tpAbove ? "above" : "below");
+    pill(stp, cx, ys, "#f23645", "#fff", tpAbove ? "below" : "above");
+    const head = `${u.dir === 1 ? "LONG" : "SHORT"}${u.grade ? ` · Grade ${u.grade}` : ""} · ${narrow ? "" : "Entry "}${u.entry.toFixed(2)}`;
+    const pl = `${pnl >= 0 ? "+" : "−"}$${Math.abs(pnl).toFixed(0)}`, qty = u.lots ? u.lots.toFixed(2) + " lots" : "—";
+    pill(narrow ? [head, `P&L ${pl} · ${qty}`, `RR ${rr.toFixed(2)}`] : [head, `P&L: ${pl}, Qty: ${qty}`, `Risk/Reward Ratio: ${rr.toFixed(2)}`],
+      cx, ye, pnl >= 0 ? "#089981" : "#f23645", "#fff", "middle");
+    // handles
+    const sq = (x, y) => { ctx.fillStyle = "#131722"; ctx.strokeStyle = "#2962ff"; ctx.lineWidth = 2; ctx.fillRect(x - 5, y - 5, 10, 10); ctx.strokeRect(x - 5, y - 5, 10, 10); };
+    const ci = (x, y) => { ctx.fillStyle = "#131722"; ctx.strokeStyle = "#2962ff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); };
+    sq(x1, yt); sq(x1, ys); ci(x1, ye); ci(x2, ye);
   }
 
   // layer: stars and volume/price markers --------------------------------------
@@ -333,6 +359,7 @@ export class Renderer {
       localization: { timeFormatter: (t) => fmt(t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), priceFormatter: (p) => p.toFixed(2) },
     });
     const ch = this.chart;
+    this.initPositionDrag(el);
     this.candles = ch.addSeries(CandlestickSeries, { upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down }, 0);
     const line = (color, width, pane = 0, extra = {}) => ch.addSeries(LineSeries, { color, lineWidth: width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...extra }, pane);
     const noScale = { autoscaleInfoProvider: () => null };
@@ -456,17 +483,99 @@ export class Renderer {
     return out;
   }
 
-  /** Spot-trade position box: pass a plan to draw, or null to remove it. */
+  /**
+   * Position tool: pass { dir, entry, sl, tp, oz?, lots?, grade? } to draw it (it starts at
+   * the last candle and is 25 candles wide), or null to remove it. Keeps its place and width
+   * when called again while shown.
+   */
   setSpot(u) {
-    const had = !!this.spot;
-    this.spot = u;
-    // make room on the right for the box and its numbers, like a TradingView position tool
-    if (!!u !== had) {
+    const had = this.spot;
+    if (u) {
+      const last = (this.state?.bars.length ?? 1) - 1;
+      // wide enough in pixels for the labels: about 260px on a desktop, 190px on a phone
+      const el = this.chart.chartElement?.() , w = el?.clientWidth ?? 800;
+      const bars = Math.ceil((w < 600 ? 190 : 260) / Math.max(1, this.overlay.spacing()));
+      const fresh = !had || u.keepPlace === false;
+      u = { ...u, i1: fresh ? last - 2 : had.i1, i2: fresh ? last + bars : had.i2 };
+      if (fresh) {
+        const ts = this.chart.timeScale();
+        ts.applyOptions({ rightOffset: bars + 4 });
+        ts.scrollToRealTime();
+      }
+    } else if (had) {
       const ts = this.chart.timeScale();
-      ts.applyOptions({ rightOffset: u ? 45 : 15 });
+      ts.applyOptions({ rightOffset: 15 });
       ts.scrollToRealTime();
     }
+    this.spot = u;
     this.refresh();
+  }
+
+  /** Pointer handling for the position tool: mouse and touch. */
+  initPositionDrag(el) {
+    const ts = () => this.chart.timeScale();
+    const pt = (e) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const hit = (x, y, touch) => {
+      const u = this.spot, g = u && this.overlay.posGeom(this._posSize);
+      if (!g) return null;
+      const R = touch ? 22 : 10, near = (a, b) => Math.hypot(x - a, y - b) <= R;
+      if (near(g.x1, g.yt)) return "tp";
+      if (near(g.x1, g.ys)) return "sl";
+      if (near(g.x2, g.ye)) return "width";
+      if (near(g.x1, g.ye)) return "move";
+      const top = Math.min(g.yt, g.ys), bot = Math.max(g.yt, g.ys);
+      if (x >= g.x1 && x <= g.x2 && y >= top && y <= bot) return touch ? "move" : "move";
+      return null;
+    };
+    let drag = null;
+    const lock = (on) => this.chart.applyOptions({ handleScroll: !on, handleScale: !on });
+    el.addEventListener("pointerdown", (e) => {
+      if (!this.spot) return;
+      const { x, y } = pt(e);
+      const what = hit(x, y, e.pointerType !== "mouse");
+      if (!what) return;
+      const u = this.spot;
+      drag = { what, id: e.pointerId, x0: x, y0: y, start: { ...u }, p0: this.candles.coordinateToPrice(y), l0: ts().coordinateToLogical(x) };
+      lock(true);
+      el.setPointerCapture?.(e.pointerId);
+      e.preventDefault(); e.stopPropagation();
+    }, true);
+    // stop the chart from panning while a handle is held (it listens to mouse/touch events)
+    for (const ev of ["mousedown", "touchstart", "touchmove", "wheel"]) {
+      el.addEventListener(ev, (e) => { if (drag) { e.stopPropagation(); if (ev !== "mousedown") e.preventDefault(); } }, { capture: true, passive: false });
+    }
+    el.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) {
+        if (this.spot && e.pointerType === "mouse") {
+          const { x, y } = pt(e), h = hit(x, y, false);
+          el.style.cursor = h === "width" ? "ew-resize" : h === "tp" || h === "sl" ? "ns-resize" : h ? "move" : "";
+        }
+        return;
+      }
+      const { x, y } = pt(e), u = this.spot, s0 = drag.start;
+      const price = this.candles.coordinateToPrice(y), logical = ts().coordinateToLogical(x);
+      if (price == null) return;
+      const d = s0.dir, minGap = 0.05;
+      if (drag.what === "tp") u.tp = d === 1 ? Math.max(price, u.entry + minGap) : Math.min(price, u.entry - minGap);
+      else if (drag.what === "sl") u.sl = d === 1 ? Math.min(price, u.entry - minGap) : Math.max(price, u.entry + minGap);
+      else if (drag.what === "width" && logical != null) u.i2 = Math.max(u.i1 + 3, Math.round(logical));
+      else if (drag.what === "move") {
+        const dp = price - drag.p0;
+        u.entry = s0.entry + dp; u.sl = s0.sl + dp; u.tp = s0.tp + dp;
+        if (logical != null && drag.l0 != null) { const di = Math.round(logical - drag.l0); u.i1 = s0.i1 + di; u.i2 = s0.i2 + di; }
+      }
+      this.onPositionChange?.(u, false);
+      this.refresh();
+      e.preventDefault();
+    }, true);
+    const end = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null;
+      lock(false);
+      this.onPositionChange?.(this.spot, true);
+    };
+    el.addEventListener("pointerup", end, true);
+    el.addEventListener("pointercancel", end, true);
   }
 
   /** Urgent-trade lines: pass a plan to draw, or null to go back to normal. */

@@ -99,6 +99,8 @@ Pick a window (3, 5 or 15 min) and press **Urgent trade**. The app looks for the
 
 **Spot trade 1m** switches to the 1-minute chart and always gives one trade idea for the next 15 minutes, with a grade. The card and the chart show it as a position box: green take-profit zone, red stop-loss zone, the entry line, RR, distance in $ and R, and lot size from the Position size panel. **+** draws the box, **−** removes it, **×** closes the card. For 15 minutes the card keeps watching and upgrades itself (with an alert) if a better graded setup fires.
 
+**Position tool.** The box works like TradingView's long/short tool: drag the squares to move the stop and target, the left circle or the box itself to move it, and the right circle to change its width (mouse or touch). Labels show distance, %, ticks (0.01) and $ amount for target and stop, and P&L, lots and risk/reward in the middle. Lot size follows the Position size panel, so dragging the stop keeps your risk in $ fixed. **Long** and **Short** next to the layer switches place your own box at the current price (stop max(1 ATR, $2.50), target 2R). The trade cards sit under the chart so they never cover it.
+
 Rules (`js/spot.js`). Every stop is at least max(1 ATR, $2.50) and at most 3.5 ATR, so the spread stays a small share of the risk.
 
 | Setup | Fires when | Target |

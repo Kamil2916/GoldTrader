@@ -49,6 +49,9 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-
 .urgentBtn:hover { border-color: #fff; }
 .ucard { position: absolute; z-index: 6; left: 10px; top: 28px; width: min(330px, calc(100% - 24px)); background: rgba(30, 34, 45, 0.97); border: 1px solid #f0b90b; border-radius: 8px; padding: 10px 12px; font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
 .ucard[hidden] { display: none; }
+/* trade cards sit under the chart so they never cover candles or the TP/SL box */
+.tradecards { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 10px; }
+.tradecards .ucard { position: static; width: auto; flex: 1 1 320px; max-width: 560px; margin: 8px 0; box-shadow: none; }
 .spotBtn { background: #26a69a; border-color: #26a69a; color: #fff; font-weight: 700; }
 .spotBtn:hover { border-color: #fff; }
 .scard { border-color: #26a69a; width: min(300px, calc(100% - 24px)); }
@@ -122,7 +125,8 @@ table.lv td:last-child { text-align: right; }
 .toast.sl { border-left-color: var(--down); }
 
 @media (max-width: 900px) {
-  .ucard { left: 6px; top: 24px; }
+  .tradecards { padding: 0 6px; }
+  .tradecards .ucard { max-width: none; }
   html, body { height: auto; }
   main { display: block; }
   aside { border-left: 0; border-top: 1px solid var(--line); }
@@ -134,3 +138,7 @@ table.lv td:last-child { text-align: right; }
   .layers { gap: 4px 10px; }
   .layers select { margin-left: 0; }
 }
+
+.tools { display: inline-flex; gap: 4px; }
+.toolLong { border-color: #089981; color: #26a69a; font-weight: 700; }
+.toolShort { border-color: #f23645; color: #ef5350; font-weight: 700; }

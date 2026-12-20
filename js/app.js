@@ -28,8 +28,6 @@ const S = {
 
 const renderer = new Renderer($("chart"), cfg);
 $("chart").appendChild($("legend"));
-$("chart").appendChild($("urgentCard"));
-$("chart").appendChild($("spotCard"));
 const notifier = new Notifier(cfg, { toastEl: $("toasts"), onLog: renderLog });
 
 // ---------------------------------------------------------------- loading ---
@@ -438,6 +436,7 @@ function runUrgent() {
   S.urgent = { rec, shown: false, hits: {} };
   renderer.setUrgent(null);
   renderUrgent();
+  showChartOnPhone();
   if (rec.kind !== "none") {
     notifier.notify({ key: `urgent-${rec.createdAt}`, kind: "signal", force: true, title: `Urgent trade (${windowMin} min): ${rec.dir === 1 ? "LONG" : "SHORT"}`, body: urgentMessage(rec, S.tf) });
   }
@@ -541,6 +540,11 @@ $("uMinus").addEventListener("click", () => showUrgent(false));
 $("uClose").addEventListener("click", clearUrgent);
 setInterval(() => { if (S.urgent) renderUrgent(); }, 15000);
 
+/** On a phone, bring the chart (with the trade box) to the top; the card sits right under it. */
+function showChartOnPhone() {
+  if (window.innerWidth < 900) $("chart").scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
 // -------------------------------------------------------------- spot trade ---
 // 1-minute only. Gives the best graded idea for the next 15 minutes and keeps
 // watching: if a better graded setup fires inside the window, the card upgrades.
@@ -562,12 +566,13 @@ function runSpot() {
   const rec = spotRecommend(E, { price: livePrice(), nowSec: nowSec() });
   clearUrgent();                 // one trade card at a time
   setSpot(rec, true, false);
+  showChartOnPhone();
 }
 
 /** alert: true when the card changed on its own (an upgrade), so the user may not be looking. */
 function setSpot(rec, shown, alert) {
   S.spot = { rec, shown: shown && rec.kind !== "none", hits: {} };
-  drawSpot();
+  drawSpot(true);
   renderSpot();
   if (alert && rec.kind !== "none") {
     notifier.notify({ key: `spot-${rec.createdAt}-${rec.grade}`, kind: rec.grade === "C" ? "info" : "signal", force: true,
@@ -575,11 +580,37 @@ function setSpot(rec, shown, alert) {
   }
 }
 
-function drawSpot() {
+/** Draw (or remove) the position tool for the current card. fresh: start it at the latest candle. */
+function drawSpot(fresh = false) {
   const u = S.spot;
   if (!u || !u.shown || u.rec.kind === "none") { renderer.setSpot(null); return; }
   const p = u.rec.plan, ps = sizeFor(p.risk);
-  renderer.setSpot({ ...p, kind: u.rec.kind, grade: u.rec.grade, lots: ps.lots, oz: ps.ounces });
+  renderer.setSpot({ dir: p.dir ?? u.rec.dir, entry: p.entry, sl: p.sl, tp: p.tp, kind: u.rec.kind, grade: u.rec.grade, lots: ps.lots, oz: ps.ounces, keepPlace: !fresh });
+}
+
+/** The user dragged the tool on the chart: the card and alerts follow their levels. */
+renderer.onPositionChange = (pos, done) => {
+  const u = S.spot;
+  if (!u || !pos) return;
+  const risk = Math.abs(pos.entry - pos.sl), ps = sizeFor(risk);
+  pos.oz = ps.ounces; pos.lots = ps.lots;
+  u.rec.plan = { ...u.rec.plan, entry: pos.entry, sl: pos.sl, tp: pos.tp, risk, rr: Math.abs(pos.tp - pos.entry) / risk };
+  u.edited = true;
+  if (done) renderSpot();
+};
+
+/** Manual Long / Short tool at the live price: stop max(1 ATR, $2.50), target 2R. Drag to adjust. */
+function placeManual(dir) {
+  const E = S.engine, price = livePrice();
+  if (!E || price == null) return;
+  const atr = E.atr[E.atr.length - 1] || 2.5, risk = Math.max(atr, 2.5);
+  clearUrgent();
+  setSpot({
+    kind: "manual", grade: "", dir, createdAt: nowSec(), expiresAt: Infinity, price,
+    plan: { dir, entry: price, sl: price - dir * risk, tp: price + dir * 2 * risk, risk, rr: 2 },
+    reasons: ["Placed by you. Drag the squares to set stop and target, the left circle (or the box) to move it, the right circle to change its width."],
+  }, true, false);
+  showChartOnPhone();
 }
 
 function showSpot(on) {
@@ -606,7 +637,9 @@ function renderSpot() {
   $("sPlus").setAttribute("aria-pressed", String(u.shown));
   const side = r.dir === 1 ? "BUY" : "SELL";
   $("sGrade").textContent = r.grade;
-  $("sTitle").textContent = r.kind === "none" ? "Spot trade" : r.kind === "limit" ? `${side} limit ${f2(r.plan.entry)}` : `${side} now ${f2(r.plan.entry)}`;
+  $("sGrade").style.display = r.kind === "manual" ? "none" : "";
+  $("sTitle").textContent = r.kind === "none" ? "Spot trade" : r.kind === "manual" ? `${r.dir === 1 ? "Long" : "Short"} position ${f2(r.plan.entry)}`
+    : r.kind === "limit" ? `${side} limit ${f2(r.plan.entry)}` : `${side} now ${f2(r.plan.entry)}`;
   $("sTitle").className = r.kind === "none" ? "" : r.dir === 1 ? "long" : "short";
   const parts = [];
   if (r.grade === "C") parts.push(el("p", "swarn", "Low quality: no tested setup within 15 minutes. Recommended action is no trade; this is only the least-bad idea."));
@@ -629,17 +662,21 @@ function renderSpot() {
   details.append(el("summary", "muted small", "Why this trade"));
   const ul = el("ul");
   for (const t of r.reasons) ul.append(el("li", "", t));
-  details.append(ul, el("p", "muted small", (SPOT_STATS[r.grade] || "") + " " + SPOT_STATS.all));
+  if (r.kind !== "manual") details.append(ul, el("p", "muted small", (SPOT_STATS[r.grade] || "") + " " + SPOT_STATS.all));
+  else details.append(ul);
   parts.push(details);
-  if (r.kind !== "none") parts.push(el("p", "muted small", u.shown ? "Box shown on the chart. Press − to remove it." : "Press + to draw the trade box on the chart."));
+  if (u.edited && r.kind !== "manual") parts.push(el("p", "muted small", "Levels adjusted by you on the chart; the grade and backtest numbers are for the original levels."));
+  if (r.kind !== "none") parts.push(el("p", "muted small", u.shown ? "Drag the squares on the chart to set stop and target, the circles to move or widen the box. Press − to remove it." : "Press + to draw the position box on the chart."));
   body.replaceChildren(...parts);
 }
 
 function spotState() {
-  const u = S.spot, r = u.rec, h = u.hits, t = fmtTime(r.expiresAt, cfg.timezone);
+  const u = S.spot, r = u.rec, h = u.hits;
   if (h.sl) return { cls: "short", text: "Stop-loss hit." };
   if (h.tp) return { cls: "long", text: "Take profit hit." };
   if (r.kind === "none") return { cls: "muted", text: r.reasons[0] };
+  if (r.kind === "manual") return { cls: "grade", text: "Your position: you'll get an alert at the stop or the target." };
+  const t = fmtTime(r.expiresAt, cfg.timezone);
   if (h.entry || r.kind !== "limit") return { cls: "grade", text: r.kind === "limit" ? "In the trade: managing to SL or TP." : `Enter now. Watching until ${t} for a better setup.` };
   if (h.tap) return { cls: "grade", text: "Price reached the level: enter only if this 1m candle closes back with a long wick." };
   if (nowSec() > r.expiresAt) return { cls: "muted", text: `Expired at ${t}: price didn't reach the entry. Press Spot trade again.` };
@@ -649,7 +686,7 @@ function spotState() {
 /** On each closed 1m candle inside the window, upgrade to a better graded idea. */
 function spotOnClose() {
   const u = S.spot, E = S.engine;
-  if (!u || S.tf !== "1m" || !E || u.hits.entry || u.hits.sl || u.hits.tp) return;
+  if (!u || S.tf !== "1m" || !E || u.hits.entry || u.hits.sl || u.hits.tp || u.rec.kind === "manual" || u.edited) return;
   if (u.rec.kind !== "limit" && u.rec.kind !== "none" && u.rec.grade === "A") return;
   if (nowSec() > u.rec.expiresAt) { renderSpot(); return; }
   const next = spotRecommend(E, { price: E.bars[E.bars.length - 1].close, nowSec: nowSec() });
@@ -692,6 +729,8 @@ function trackSpot(bar) {
 }
 
 $("spotBtn").addEventListener("click", runSpot);
+$("toolLong").addEventListener("click", () => placeManual(1));
+$("toolShort").addEventListener("click", () => placeManual(-1));
 $("sPlus").addEventListener("click", () => showSpot(true));
 $("sMinus").addEventListener("click", () => showSpot(false));
 $("sClose").addEventListener("click", clearSpot);
