@@ -159,3 +159,8 @@ table.lv td:last-child { text-align: right; }
 .tools { display: inline-flex; gap: 4px; }
 .toolLong { border-color: #089981; color: #26a69a; font-weight: 700; }
 .toolShort { border-color: #f23645; color: #ef5350; font-weight: 700; }
+.sconf { display: grid; gap: 3px; margin: 4px 0 6px; font-weight: 600; }
+.sconfbar { position: relative; height: 8px; border-radius: 4px; background: #363a45; overflow: visible; }
+.sconfbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, #f23645, #f0b90b 60%, #26a69a); }
+.sconfbar b { position: absolute; top: -3px; width: 2px; height: 14px; background: #d1d4dc; }
+.scard[data-grade="C"] .sgrade { min-width: 44px; }

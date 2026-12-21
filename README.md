@@ -126,6 +126,8 @@ Backtest of this exact code on real XAUUSD 1m candles (Dukascopy ticks), cost = 
 
 **A+ tier (added Dec 21 2026).** Order-block rules (score, FVG confluence, volume spike, sweep) were tested too: they looked good on the tuning months but lost on the test month, so they are not used. What did hold up was requiring a liquidity sweep before an A setup: A+ made 41 trades, 63% wins, +0.55R each on Aug 3 – Nov 4, and 10 trades, 80% wins, +1.09R each on Nov 5 – Dec 4 (about one every two trading days). The sweep filter was picked while both periods were visible, so treat the test month as only partly independent.
 
+**Grade C confidence (added Dec 21 2026).** C now looks at VWAP, FVG, 2σ band and order-block levels in reach plus a market idea both ways, each with targets 1R to 3R, and scores them with a logistic model (trend, VWAP side, relative volume, delta, liquidity sweep in the last 10 candles, order block under the level, room, session, distance, stop size). The card and chart show "C xx%": the chance of reaching the target before the stop. Fitted on Aug 3 – Nov 4 (33k filled ideas); on Nov 5 – Dec 4 predictions matched within about a point. The features barely move the odds (sweep +1.3 points, VWAP side +2), so C still loses about −0.2R per trade.
+
 Read this honestly: the test month is small (the ±1 standard-error band on +0.25R is about ±0.24R), and grade C loses money. "Always a trade" and "high win rate" pull against each other; the edge is only in A (and maybe B) signals, which show up a few times a day.
 
 ## 6. Replay / backtest

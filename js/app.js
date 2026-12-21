@@ -586,7 +586,7 @@ function drawSpot(fresh = false) {
   const u = S.spot;
   if (!u || !u.shown || u.rec.kind === "none") { renderer.setSpot(null); return; }
   const p = u.rec.plan, ps = sizeFor(p.risk);
-  renderer.setSpot({ dir: p.dir ?? u.rec.dir, entry: p.entry, sl: p.sl, tp: p.tp, kind: u.rec.kind, grade: u.rec.grade, lots: ps.lots, oz: ps.ounces, keepPlace: !fresh });
+  renderer.setSpot({ dir: p.dir ?? u.rec.dir, entry: p.entry, sl: p.sl, tp: p.tp, kind: u.rec.kind, grade: u.rec.grade === "C" && u.rec.confidence != null ? `C ${Math.round(u.rec.confidence * 100)}%` : u.rec.grade, lots: ps.lots, oz: ps.ounces, keepPlace: !fresh });
 }
 
 /** The user dragged the tool on the chart: the card and alerts follow their levels. */
@@ -637,13 +637,22 @@ function renderSpot() {
   $("sPlus").disabled = $("sMinus").disabled = r.kind === "none";
   $("sPlus").setAttribute("aria-pressed", String(u.shown));
   const side = r.dir === 1 ? "BUY" : "SELL";
-  $("sGrade").textContent = r.grade;
+  $("sGrade").textContent = r.grade === "C" && r.confidence != null ? `C ${Math.round(r.confidence * 100)}%` : r.grade;
   $("sGrade").style.display = r.kind === "manual" ? "none" : "";
   $("sTitle").textContent = r.kind === "none" ? "Spot trade" : r.kind === "manual" ? `${r.dir === 1 ? "Long" : "Short"} position ${f2(r.plan.entry)}`
     : r.kind === "limit" ? `${side} limit ${f2(r.plan.entry)}` : `${side} now ${f2(r.plan.entry)}`;
   $("sTitle").className = r.kind === "none" ? "" : r.dir === 1 ? "long" : "short";
   const parts = [];
-  if (r.grade === "C") parts.push(el("p", "swarn", "Low quality: no tested setup within 15 minutes. Recommended action is no trade; this is only the least-bad idea."));
+  if (r.grade === "C") {
+    const c = r.confidence != null ? Math.round(r.confidence * 100) : null, be = Math.round(100 / (1 + r.plan.rr));
+    if (c != null) {
+      const m = el("div", "sconf");
+      const bar = el("div", "sconfbar"); const fill = el("i"); fill.style.width = `${c}%`; const mark = el("b"); mark.style.left = `${be}%`; bar.append(fill, mark);
+      m.append(el("span", "", `Confidence ${c}%`), bar, el("span", "muted small", `chance of reaching 1:${r.plan.rr} before the stop${r.kind === "limit" ? " once filled" : ""} · break-even needs ${be}%`));
+      parts.push(m);
+    }
+    parts.push(el("p", "swarn", "Low quality: no tested setup within 15 minutes. C ideas lost about −0.2R per trade in testing; skipping is the better trade."));
+  }
   if (r.kind !== "none") {
     const p = r.plan, ps = sizeFor(p.risk);
     const box = el("div", "spos");
@@ -678,6 +687,7 @@ function spotState() {
   if (r.kind === "none") return { cls: "muted", text: r.reasons[0] };
   if (r.kind === "manual") return { cls: "grade", text: "Your position: you'll get an alert at the stop or the target." };
   const t = fmtTime(r.expiresAt, cfg.timezone);
+  if (r.grade === "C" && !h.entry && r.kind !== "limit") return { cls: "muted", text: `Optional, low quality: only if you accept ${Math.round((r.confidence ?? 0) * 100)}% odds. Watching until ${t} for a better setup.` };
   if (h.entry || r.kind !== "limit") return { cls: "grade", text: r.kind === "limit" ? "In the trade: managing to SL or TP." : `Enter now. Watching until ${t} for a better setup.` };
   if (h.tap) return { cls: "grade", text: "Price reached the level: enter only if this 1m candle closes back with a long wick." };
   if (nowSec() > r.expiresAt) return { cls: "muted", text: `Expired at ${t}: price didn't reach the entry. Press Spot trade again.` };
