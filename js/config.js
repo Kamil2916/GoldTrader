@@ -6,11 +6,11 @@
 
 export const DEFAULTS = {
   // ---- Data ----------------------------------------------------------------
-  provider: "binance",          // "oanda" | "twelvedata" | "binance" | "demo"
+  provider: "twelvedata",       // "oanda" | "twelvedata" | "binance" | "demo"
   oandaToken: "",
   oandaEnv: "practice",         // "practice" | "live"
-  twelveKey: "",
-  twelvePollSec: 75,            // free tier: 8 req/min, 800 req/day
+  twelveKey: "7e6f2e76635e478cbd8fd917fb1b8c26",   // owner's free key (public on purpose); a key saved in Settings overrides it
+  twelvePollSec: 90,            // poll in London/NY hours; free tier is 8 req/min, 800 req/day
   historyBars: 1000,            // candles loaded on start (min 1000)
   htfBars: 400,                 // candles loaded for 15m and 1H context
   timezone: "Asia/Kolkata",
@@ -104,7 +104,7 @@ export const SCHEMA = [
     ["oandaToken", "OANDA token", "secret"],
     ["oandaEnv", "OANDA account", "select", ["practice", "live"]],
     ["twelveKey", "Twelve Data API key", "secret"],
-    ["twelvePollSec", "Twelve Data poll (sec)", "number"],
+    ["twelvePollSec", "Twelve Data poll in London/NY (sec, min 60)", "number"],
     ["historyBars", "History candles", "number"],
     ["htfBars", "HTF candles (15m, 1H)", "number"],
   ]],
@@ -192,6 +192,7 @@ const KEY = "xau-analyzer-config-v1";
 export function loadConfig() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage blocked */ }
+  if (!saved.twelveKey) delete saved.twelveKey;      // an empty key falls back to the built-in one
   return { ...DEFAULTS, ...saved };
 }
 

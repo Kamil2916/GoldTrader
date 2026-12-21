@@ -34,7 +34,7 @@ The page is static, so any HTTPS host works. With GitHub Pages: make the reposit
 Which feed:
 - **OANDA (recommended for real XAUUSD).** Open a free fxTrade Practice account, create an API token (Manage API Access), then Settings → Data → OANDA, account "practice", paste the token. Its tick volume is closest to the data the spot rules were tested on.
 - **Binance PAXGUSDT (default, no key).** Works at once, 24/7. PAXG tracks gold closely but trades a few dollars apart and its volume is crypto volume, so volume rules behave a little differently.
-- **Twelve Data.** Free key, 800 requests a day; fine as a backup.
+- **Twelve Data (default).** The owner's free key is built in (a key saved in Settings overrides it). Free tier: 8 requests a minute, 800 a day, shared by every device using that key. The app polls only the chart's timeframe and builds 15m/1H from it, lands each poll just after a candle closes (about every 90 s in London/NY, 4 min in Asia, 10 min otherwise, paused at weekends), stretches the pace so the day stays under about 760 requests, waits a minute on a per-minute limit and stops until 00:00 UTC on the daily limit. XAU/USD from Twelve Data has no volume, so A+/A setups (which need volume) can't fire on it; use OANDA or Binance for those.
 
 The app reconnects by itself: when you come back to the tab it reloads the candles it missed, and if no price arrives for 2 minutes while the market is open it reconnects.
 

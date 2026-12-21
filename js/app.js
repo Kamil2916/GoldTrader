@@ -645,6 +645,7 @@ function renderSpot() {
     : r.kind === "limit" ? `${side} limit ${f2(r.plan.entry)}` : `${side} now ${f2(r.plan.entry)}`;
   $("sTitle").className = r.kind === "none" ? "" : r.dir === 1 ? "long" : "short";
   const parts = [];
+  if (S.provider && !S.provider.hasVolume && S.provider.id !== "demo") parts.push(el("p", "swarn", "This feed has no volume, so A+ and A setups (they need above-normal volume) can't fire here. The backtest needed volume: without it those rules lost money. Use OANDA or Binance for A+/A alerts."));
   if (r.grade === "C") {
     const c = r.confidence != null ? Math.round(r.confidence * 100) : null, be = Math.round(100 / (1 + r.plan.rr));
     if (c != null) {
@@ -783,6 +784,8 @@ function renderBell(ring = false) {
 
 function renderBellList() {
   const list = $("bellList");
+  const nv = S.provider && !S.provider.hasVolume && S.provider.id !== "demo";
+  $("bellNoVol").hidden = !nv;
   if (!AL.list.length) { list.replaceChildren(el("p", "muted small", "No alerts yet. They appear here when a grade A or B setup fires on the 1-minute chart.")); return; }
   list.replaceChildren(...AL.list.map((a, k) => {
     const b = el("button", "balert" + (a.unread ? " unread" : ""));
@@ -901,16 +904,22 @@ $("rpAll").addEventListener("click", () => {
 let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (!S.replay && hiddenAt && Date.now() - hiddenAt > 45000) { notifier.toast("Catching up", "Reloading candles missed while the app was in the background.", "info"); start(); }
+  if (!S.replay && hiddenAt && Date.now() - hiddenAt > 45000) {
+    const away = (Date.now() - hiddenAt) / 1000;
+    notifier.toast("Catching up", "Loading candles missed while the app was in the background.", "info");
+    // metered feeds (Twelve Data) fetch only the missed candles in one request
+    if (S.provider?.catchUp) S.provider.catchUp(away); else start();
+  }
   hiddenAt = 0;
 });
 setInterval(() => {
   const p = S.provider;
   if (!p || S.replay || document.hidden || p.id === "demo" || !S.engine) return;
   const open = p.id === "binance" || !spotMarketClosed();
-  if (open && S.lastTick && Date.now() - S.lastTick > 120000) {
+  const limit = Math.max(120, (p.expectedGapSec || 0) * 1.5) * 1000;
+  if (open && S.lastTick && Date.now() - S.lastTick > limit) {
     S.lastTick = Date.now();
-    notifier.toast("Feed went quiet", "No price for 2 minutes: reconnecting.", "info");
+    notifier.toast("Feed went quiet", `No price for ${Math.round(limit / 60000)} minutes: reconnecting.`, "info");
     start();
   }
 }, 30000);
