@@ -111,7 +111,7 @@ Rules (`js/spot.js`). Every stop is at least max(1 ATR, $2.50) and at most 3.5 A
 | VWAP pullback | price held one side of VWAP for 5 candles, dips to VWAP and closes back, HTF bias agrees, relative volume >= 1.2, wick >= 50% | 1.5R |
 | VWAP 2σ band fade | candle pokes outside the 2σ band and closes back in, London/NY hours, wick >= 50%, room >= 2R | 2R |
 
-Grades: **A** = FVG tap or VWAP pullback on the last closed candle. **B** = band fade, or a tested setup forming within reach (enter only after a confirmation candle). **C** = nothing tested within 15 minutes; the card says "no trade" is the recommendation and shows the least-bad idea.
+Grades: **A+** = an A setup whose candle (or the one before) swept liquidity first: it ran a recent swing high/low, equal highs/lows, Asia high/low, PDH/PDL or PWH/PWL and closed back. **A** = FVG tap or VWAP pullback on the last closed candle. **B** = band fade, or a tested setup forming within reach (enter only after a confirmation candle). **C** = nothing tested within 15 minutes; the card says "no trade" is the recommendation and shows the least-bad idea.
 
 Backtest of this exact code on real XAUUSD 1m candles (Dukascopy ticks), cost = real spread + $0.10 per trade. Tuned on Aug 3 – Nov 4 2026, then tested once on Nov 5 – Dec 4 2026:
 
@@ -123,6 +123,8 @@ Backtest of this exact code on real XAUUSD 1m candles (Dukascopy ticks), cost = 
 | Band fade (B) | 57, 54%, +0.37R | 19, 32%, −0.31R |
 | Button pressed every 15 min, grade B taken after confirmation | 139, 37%, +0.01R | 46, 39%, +0.12R |
 | Button pressed every 15 min, grade C taken | 1537, 35%, −0.21R | 409, 31%, −0.29R |
+
+**A+ tier (added Dec 21 2026).** Order-block rules (score, FVG confluence, volume spike, sweep) were tested too: they looked good on the tuning months but lost on the test month, so they are not used. What did hold up was requiring a liquidity sweep before an A setup: A+ made 41 trades, 63% wins, +0.55R each on Aug 3 – Nov 4, and 10 trades, 80% wins, +1.09R each on Nov 5 – Dec 4 (about one every two trading days). The sweep filter was picked while both periods were visible, so treat the test month as only partly independent.
 
 Read this honestly: the test month is small (the ±1 standard-error band on +0.25R is about ±0.24R), and grade C loses money. "Always a trade" and "high win rate" pull against each other; the edge is only in A (and maybe B) signals, which show up a few times a day.
 

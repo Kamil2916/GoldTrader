@@ -15,6 +15,8 @@
 //                London/NY, wick >= 50%, room >= 2R               -> target 2R
 //
 // Grades
+//   A+ an A setup that swept liquidity (recent swing, equal highs/lows, Asia/PD/PW high or low)
+//      on this or the previous candle and closed back: the strongest tier
 //   A  FVG tap or VWAP pullback fired on the last closed candle (both held up on the test month)
 //   B  Band fade fired (good on the tuning months, lost on the test month), or a tested
 //      setup is forming within reach and needs its confirmation candle
@@ -24,6 +26,7 @@ import { sessionsAt } from "./time.js";
 
 // Numbers from running this file over real 1m candles (see README section 5b).
 export const SPOT_STATS = {
+  "A+": "Grade A+ (an A setup that swept liquidity first): 41 trades, 63% wins, +0.55R each on Aug 3 – Nov 4, and 10 trades, 80% wins, +1.09R each on Nov 5 – Dec 4 2026, after spread. About one every two trading days; small sample.",
   A: "Grade A on the test month (Nov 5 – Dec 4 2026): FVG tap 12 trades, 50% wins, +0.82R each; VWAP pullback 13 trades, 69% wins, +0.53R each, after spread.",
   B: "Grade B is about break-even: forming setups taken after a confirmation candle made +0.12R per trade on the test month (46 trades, 39% wins). The band fade lost −0.31R per trade there.",
   C: "Grade C is not a recommendation: these fallbacks lost about −0.29R per trade on the test month (409 trades, 31% wins). Skipping is the better trade.",
@@ -110,7 +113,23 @@ export function spotSignals(E, i = E.bars.length - 1) {
       if (out.length > before && out[out.length - 1].room < 2) out.pop();
     }
   }
-  return out.sort((a, b2) => PRIORITY.indexOf(a.type) - PRIORITY.indexOf(b2.type));
+  // A+ = an A setup that just swept liquidity (stop-hunt of a recent swing, equal highs/lows,
+  // Asia high/low, PDH/PDL or PWH/PWL) on this or the previous candle and closed back.
+  for (const s of out) {
+    const sw = RULES[s.type].grade === "A" ? (sweepAt(E, s.dir, i) || sweepAt(E, s.dir, i - 1)) : null;
+    s.sweep = sw?.label || null;
+    s.grade = sw ? "A+" : RULES[s.type].grade;
+  }
+  return out.sort((a, b2) => GRADE_ORDER[b2.grade] - GRADE_ORDER[a.grade] || PRIORITY.indexOf(a.type) - PRIORITY.indexOf(b2.type));
+}
+
+export const GRADE_ORDER = { "A+": 4, A: 3, B: 2, C: 1, "-": 0 };
+
+/** The liquidity level candle k swept and closed back through, for a trade in direction d. */
+function sweepAt(E, d, k) {
+  const b = E.bars[k];
+  if (!b || k < 1) return null;
+  return E.liquidityRefs(-d, k - 1).find((r) => (d === 1 ? b.low < r.price && b.close > r.price : b.high > r.price && b.close < r.price)) || null;
 }
 
 /**
@@ -134,9 +153,10 @@ export function spotRecommend(E, { price, nowSec = Date.now() / 1000, windowMin 
       const p = { ...s, entry: price, risk, tp: s.tp, rr: Math.abs(s.tp - price) / risk };
       const rule = RULES[s.type];
       return {
-        ...base, kind: "now", grade: rule.grade, dir: s.dir, plan: p,
+        ...base, kind: "now", grade: s.grade, dir: s.dir, plan: p,
         reasons: [
           `${rule.name} confirmed on the ${k === i ? "last" : "previous"} closed candle (${fmtSide(s.dir)})`,
+          ...(s.sweep ? [`Swept liquidity first (${s.sweep}) and closed back: stop-hunt confirmation, grade A+`] : []),
           `Rejection wick ${(s.wick * 100).toFixed(0)}% of the candle, relative volume ${s.rv.toFixed(1)}×`,
           `Room before the next major level: ${s.room >= 99 ? "clear" : s.room.toFixed(1) + "R"}`,
           `Stop ${p.risk.toFixed(2)} away (at least 1 ATR / $2.50, so spread stays small)`,

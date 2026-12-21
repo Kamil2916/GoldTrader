@@ -549,7 +549,7 @@ function showChartOnPhone() {
 // -------------------------------------------------------------- spot trade ---
 // 1-minute only. Gives the best graded idea for the next 15 minutes and keeps
 // watching: if a better graded setup fires inside the window, the card upgrades.
-const GRADE_RANK = { A: 3, B: 2, C: 1, "-": 0 };
+const GRADE_RANK = { "A+": 4, A: 3, B: 2, C: 1, "-": 0 };
 
 function sizeFor(risk) {
   return positionSize({ balance: +$("ps-balance").value || cfg.accountBalance, riskPct: +$("ps-risk").value || cfg.riskPct, stopDistance: risk, contractSize: +$("ps-size").value || cfg.contractSize });
@@ -688,7 +688,7 @@ function spotState() {
 function spotOnClose() {
   const u = S.spot, E = S.engine;
   if (!u || S.tf !== "1m" || !E || u.hits.entry || u.hits.sl || u.hits.tp || u.rec.kind === "manual" || u.edited) return;
-  if (u.rec.kind !== "limit" && u.rec.kind !== "none" && u.rec.grade === "A") return;
+  if (u.rec.kind !== "limit" && u.rec.kind !== "none" && GRADE_RANK[u.rec.grade] >= 3) return;
   if (nowSec() > u.rec.expiresAt) { renderSpot(); return; }
   const next = spotRecommend(E, { price: E.bars[E.bars.length - 1].close, nowSec: nowSec() });
   if (next.kind === "now" && GRADE_RANK[next.grade] > GRADE_RANK[u.rec.grade]) {
@@ -746,7 +746,7 @@ function spotAuto() {
   const key = `spot-auto-${s.time}-${s.type}-${s.dir}`;
   if (AL.list.some((a) => a.key === key)) return;
   const rule = RULES[s.type], side = s.dir === 1 ? "BUY" : "SELL";
-  const a = { key, t: s.time + 60, grade: rule.grade, name: rule.name, dir: s.dir, entry: s.entry, sl: s.sl, tp: s.tp, rr: s.rr, risk: s.risk, replay: !!S.replay };
+  const a = { key, t: s.time + 60, grade: s.grade, name: rule.name + (s.sweep ? ` after ${s.sweep} sweep` : ""), dir: s.dir, entry: s.entry, sl: s.sl, tp: s.tp, rr: s.rr, risk: s.risk, replay: !!S.replay };
   AL.list.unshift(a);
   AL.list = AL.list.slice(0, 50);
   AL.unread++;

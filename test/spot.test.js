@@ -29,7 +29,7 @@ describe("spot trade", () => {
       if (i < 300 || i % 15) continue;
       const r = spotRecommend(E, { price: bars[i].close, nowSec: bars[i].time + 60 });
       expect(r.kind).not.toBe("none");
-      expect(["A", "B", "C"]).toContain(r.grade);
+      expect(["A+", "A", "B", "C"]).toContain(r.grade);
       seen[r.kind + r.grade] = (seen[r.kind + r.grade] || 0) + 1;
       const { entry, sl, tp, risk, rr } = r.plan;
       expect((entry - sl) * r.dir).toBeGreaterThan(0);

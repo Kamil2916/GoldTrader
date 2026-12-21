@@ -70,6 +70,8 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-
 .spotBtn:hover { border-color: #fff; }
 .scard { border-color: #26a69a; width: min(300px, calc(100% - 24px)); }
 .scard[data-grade="B"] { border-color: #f0b90b; }
+.scard[data-grade="A+"] { border-color: #26a69a; box-shadow: 0 0 0 1px #26a69a inset; }
+.scard[data-grade="A+"] .sgrade { min-width: 32px; background: linear-gradient(135deg, #26a69a, #089981); }
 .scard[data-grade="C"] { border-color: #787b86; }
 .stitle { display: inline-flex; align-items: center; gap: 8px; }
 .sgrade { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border-radius: 6px; font-weight: 800; font-size: 15px; background: #26a69a; color: #fff; }
