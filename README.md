@@ -27,6 +27,17 @@ npm install
 npm test
 ```
 
+## 1b. Use it live on a phone
+
+The page is static, so any HTTPS host works. With GitHub Pages: make the repository public (Settings → General → Change visibility), then Settings → Pages → Source "Deploy from a branch", branch `main`, folder `/ (root)`. After a minute it is at `https://<user>.github.io/<repo>/`. Open that on the phone, tap **Enable alerts**, and add it to the home screen from the browser menu.
+
+Which feed:
+- **OANDA (recommended for real XAUUSD).** Open a free fxTrade Practice account, create an API token (Manage API Access), then Settings → Data → OANDA, account "practice", paste the token. Its tick volume is closest to the data the spot rules were tested on.
+- **Binance PAXGUSDT (default, no key).** Works at once, 24/7. PAXG tracks gold closely but trades a few dollars apart and its volume is crypto volume, so volume rules behave a little differently.
+- **Twelve Data.** Free key, 800 requests a day; fine as a backup.
+
+The app reconnects by itself: when you come back to the tab it reloads the candles it missed, and if no price arrives for 2 minutes while the market is open it reconnects.
+
 ## 2. Data providers and keys
 
 Open **Settings → Data**, pick the provider and paste your key. Keys are stored only in your browser (localStorage) and are never in the code.

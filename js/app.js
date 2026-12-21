@@ -82,6 +82,7 @@ async function start() {
 }
 
 function goLive(provider, id) {
+  S.lastTick = Date.now();
   S.unsubs.push(provider.subscribe(S.tf, (bar) => { if (id === S.loadId && !S.replay) onCandle(bar); }));
   for (const tf of ["15m", "1h"]) {
     if (tf === S.tf) continue;
@@ -99,6 +100,7 @@ function stopLive() {
 function onCandle(bar) {
   const E = S.engine;
   if (!E) return;
+  S.lastTick = Date.now();
   const last = E.bars[E.bars.length - 1];
   if (last && bar.time <= last.time) return;                    // already closed and analysed
   if (S.tf === "15m" || S.tf === "1h") { if (bar.complete) E.updateHTF(S.tf, bar); }
@@ -892,6 +894,26 @@ $("rpAll").addEventListener("click", () => {
   $("statsBox").open = true;
   replayUI();
 });
+
+// ------------------------------------------------------- keep the feed alive ---
+// Phones pause background tabs and drop sockets. When the page comes back, or the feed
+// has been silent for 2 minutes while the market is open, reload so no candle is missed.
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!S.replay && hiddenAt && Date.now() - hiddenAt > 45000) { notifier.toast("Catching up", "Reloading candles missed while the app was in the background.", "info"); start(); }
+  hiddenAt = 0;
+});
+setInterval(() => {
+  const p = S.provider;
+  if (!p || S.replay || document.hidden || p.id === "demo" || !S.engine) return;
+  const open = p.id === "binance" || !spotMarketClosed();
+  if (open && S.lastTick && Date.now() - S.lastTick > 120000) {
+    S.lastTick = Date.now();
+    notifier.toast("Feed went quiet", "No price for 2 minutes: reconnecting.", "info");
+    start();
+  }
+}, 30000);
 
 // market-hours status refresh
 setInterval(() => { if (S.lastStatus && !S.replay) setStatus(S.lastStatus); }, 30000);
