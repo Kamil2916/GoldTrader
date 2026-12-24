@@ -87,14 +87,23 @@ export class CumDelta {
  */
 export class RVOL {
   constructor(maxDays = 10) { this.byTime = new Map(); this.maxDays = maxDays; }
+  /** Load earlier candles' volume ({ time, volume }, oldest first) before the first push. */
+  seed(list) {
+    for (const b of list) this.record(b.time % 86400, b.volume);
+  }
+  record(k, volume) {
+    const hist = this.byTime.get(k) || [];
+    hist.push(volume); if (hist.length > this.maxDays) hist.shift();
+    this.byTime.set(k, hist);
+  }
   push(b, avgVol) {
+    if (b.volMissing) return { value: null, sameTime: false };
     const k = b.time % 86400;
     const hist = this.byTime.get(k) || [];
     let value, sameTime = false;
     if (hist.length) { value = b.volume / (hist.reduce((a, x) => a + x, 0) / hist.length || 1); sameTime = true; }
     else value = avgVol ? b.volume / avgVol : null;
-    hist.push(b.volume); if (hist.length > this.maxDays) hist.shift();
-    this.byTime.set(k, hist);
+    this.record(k, b.volume);
     return { value, sameTime };
   }
 }

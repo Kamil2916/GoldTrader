@@ -58,6 +58,7 @@ function volumeCheck(E, ob, i, dir) {
   const { bars, cfg } = E;
   if (!E.hasVolume) return { pass: true, skipped: true, quality: 0, text: "volume unavailable" };
   const impulseOk = ob.impulseVolRatio != null && ob.impulseVolRatio >= 1;
+  if (bars.slice(Math.max(0, ob.firstTap - 3), i + 1).some((b) => b.volMissing)) return { pass: false, quality: 0, text: "volume missing" };
   // (a) spike with rejection wick or absorption between tap and now
   for (let k = ob.firstTap; k <= i; k++) {
     const avg = E.volMA[k - 1];

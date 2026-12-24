@@ -34,7 +34,7 @@ The page is static, so any HTTPS host works. With GitHub Pages: make the reposit
 Which feed:
 - **OANDA (recommended for real XAUUSD).** Open a free fxTrade Practice account, create an API token (Manage API Access), then Settings → Data → OANDA, account "practice", paste the token. Its tick volume is closest to the data the spot rules were tested on.
 - **Binance PAXGUSDT (default, no key).** Works at once, 24/7. PAXG tracks gold closely but trades a few dollars apart and its volume is crypto volume, so volume rules behave a little differently.
-- **Twelve Data (default).** The owner's free key is built in (a key saved in Settings overrides it). Free tier: 8 requests a minute, 800 a day, shared by every device using that key. The app polls only the chart's timeframe and builds 15m/1H from it, lands each poll just after a candle closes (about every 90 s in London/NY, 4 min in Asia, 10 min otherwise, paused at weekends), stretches the pace so the day stays under about 760 requests, waits a minute on a per-minute limit and stops until 00:00 UTC on the daily limit. XAU/USD from Twelve Data has no volume, so A+/A setups (which need volume) can't fire on it; use OANDA or Binance for those.
+- **Twelve Data (default).** The owner's free key is built in (a key saved in Settings overrides it). Free tier: 8 requests a minute, 800 a day, shared by every device using that key. The app polls only the chart's timeframe and builds 15m/1H from it, lands each poll just after a candle closes (about every 90 s in London/NY, 4 min in Asia, 10 min otherwise, paused at weekends), stretches the pace so the day stays under about 760 requests, waits a minute on a per-minute limit and stops until 00:00 UTC on the daily limit. XAU/USD from Twelve Data has no volume, so the app mixes in Binance volume (section 2); without it A+/A setups can't fire.
 
 The app reconnects by itself: when you come back to the tab it reloads the candles it missed, and if no price arrives for 2 minutes while the market is open it reconnects.
 
@@ -46,8 +46,10 @@ Open **Settings → Data**, pick the provider and paste your key. Keys are store
 | --- | --- | --- | --- |
 | **OANDA v20** (preferred) | Practice account token | Tick volume | XAU_USD M1/M5/M15/H1, mid prices, spread from bid/ask. Polls every 2 s. |
 | **Binance PAXGUSDT** (default) | None | Real PAXG traded volume, with taker-buy volume | Websocket `kline_1m` / `kline_5m`. PAXG is a gold-backed token (1 PAXG = 1 oz), a close proxy for spot. Trades 24/7. |
-| **Twelve Data** (fallback) | API key | Usually none for XAU/USD | Free tier: 8 requests/min, 800/day. Polls every 75 s by default, always shown as "Delayed". |
+| **Twelve Data** (fallback) | API key | Mixed in from Binance | Free tier: 8 requests/min, 800/day. Polls every 75 s by default, always shown as "Delayed". |
 | **Simulated** | None | Simulated | For trying the app, testing and replay. Labelled SIMULATED. |
+
+**Binance volume for Twelve Data** (`js/data/binanceVolume.js`, no key). Prices stay Twelve Data spot gold; each candle gets the Binance volume and taker-buy volume of the same minute. The source is the XAUUSDT futures contract, or PAXGUSDT if the futures API can't be reached; one source is kept until the next reload. If neither answers, the app runs on prices only and says so. A candle with no Binance data is marked as missing and can't confirm a setup. The previous 10 trading days of volume are loaded too, so relative volume compares with the same time of day. Turn it off with Settings → Data → **Volume for Twelve Data**. The rules in section 5b were tested on Dukascopy tick volume, **not** on this mix.
 
 **OANDA practice token:** create a free demo account at oanda.com → log in to the demo hub → *Manage API Access* (under My Account / Tools) → *Generate* a personal access token → paste it into **OANDA token**, with **OANDA account = practice**.
 
@@ -147,11 +149,11 @@ Press **Replay**. The loaded history is fed to a fresh engine candle by candle: 
 
 ## 7. Known limitations
 
-- **Volume:** spot gold has no central exchange volume. OANDA's is tick volume (a count of price changes). PAXG volume is real, but it's for a crypto token and not spot or futures. Twelve Data usually has none, so volume rules are skipped and grades are capped at A.
+- **Volume:** spot gold has no central exchange volume. OANDA's is tick volume (a count of price changes). PAXG volume is real, but it's for a crypto token and not spot or futures. Twelve Data has none; the app fills it with Binance gold futures volume, a different market that also trades when spot is closed.
 - **Delays:** Twelve Data's free tier is minutes behind. OANDA polls every 2 s. Binance streams. Your broker's price can differ from all of them, especially PAXG vs spot (a small premium or discount, plus weekend trading).
 - **Spread and slippage:** 1m stops are often only $1–3, so a $0.20–0.50 spread is 10–30% of the risk. The calculator shows this.
 - **Alerts need the page open:** browser notifications and Telegram are sent from this tab. Some mobile browsers only notify while the tab is visible.
-- **History depth:** 1,000 1m candles is about 16 hours, so same-time-of-day RVOL needs more history (raise **History candles**). Backtest stats only cover the loaded data, a small sample.
+- **History depth:** 1,000 1m candles is about 16 hours, so same-time-of-day RVOL needs more history (raise **History candles**), except on Twelve Data with Binance volume, which loads 10 earlier days of volume. Backtest stats only cover the loaded data, a small sample.
 - **CORS:** if a provider blocks browser requests on your network, switch provider.
 - **TradingView tab:** the official widget can't show this app's drawings; it's for price cross-checking only.
 
@@ -162,7 +164,7 @@ index.html            layout
 css/style.css         dark TradingView-like theme, responsive
 js/config.js          CONFIG defaults + settings schema
 js/app.js             wiring: provider → engine → chart, sidebar, alerts, replay
-js/data/              provider.js (factory), base.js, oanda.js, twelvedata.js, binance.js, demo.js
+js/data/              provider.js (factory), base.js, oanda.js, twelvedata.js, binance.js, binanceVolume.js, demo.js
 js/indicators.js      ATR, RSI, SMA, VWAP bands, delta, RVOL, volume profile
 js/structure.js       swings, BOS/CHoCH, HTF bias
 js/detectors/         orderBlocks.js, fvg.js, levels.js, trendlines.js

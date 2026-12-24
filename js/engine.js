@@ -15,7 +15,7 @@ import { pivotsFor } from "./config.js";
 import { tradingDay, TF_SEC } from "./time.js";
 
 export class Engine {
-  constructor(cfg, { tf, hasVolume }) {
+  constructor(cfg, { tf, hasVolume, volumeSeed = [] }) {
     this.cfg = cfg;
     this.tf = tf;
     this.tfSec = TF_SEC[tf];
@@ -25,6 +25,7 @@ export class Engine {
     this.atr = []; this.volMA = []; this.rsi = []; this.vwap = []; this.delta = []; this.rvol = [];
     this._atr = new ATR(cfg.atrLen); this._rsi = new RSI(cfg.rsiLen); this._vma = new SMA(cfg.volMaLen);
     this._vwap = new VWAP(); this._delta = new CumDelta(); this._rvol = new RVOL();
+    this._rvol.seed(volumeSeed);
     const [l, r] = pivotsFor(cfg, tf);
     this.swings = new SwingTracker(l, r);
     this.structure = new StructureTracker();
@@ -132,7 +133,8 @@ export class Engine {
     // ---- indicators
     const atr = this._atr.push(bar);
     this.atr.push(atr);
-    this.volMA.push(this._vma.push(bar.volume));
+    // a candle whose volume could not be loaded leaves the average unchanged
+    this.volMA.push(bar.volMissing ? this.volMA[i - 1] ?? null : this._vma.push(bar.volume));
     this.rsi.push(this._rsi.push(bar));
     this.vwap.push(this._vwap.push(bar, dayKey, this.hasVolume));
     this.delta.push(this._delta.push(bar, dayKey));

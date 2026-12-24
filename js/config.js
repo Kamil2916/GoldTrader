@@ -11,6 +11,7 @@ export const DEFAULTS = {
   oandaEnv: "practice",         // "practice" | "live"
   twelveKey: "7e6f2e76635e478cbd8fd917fb1b8c26",   // owner's free key (public on purpose); a key saved in Settings overrides it
   twelvePollSec: 90,            // poll in London/NY hours; free tier is 8 req/min, 800 req/day
+  twelveVolume: "binance",      // "binance" = mix Binance gold volume into Twelve Data candles | "off"
   historyBars: 1000,            // candles loaded on start (min 1000)
   htfBars: 400,                 // candles loaded for 15m and 1H context
   timezone: "Asia/Kolkata",
@@ -105,6 +106,7 @@ export const SCHEMA = [
     ["oandaEnv", "OANDA account", "select", ["practice", "live"]],
     ["twelveKey", "Twelve Data API key", "secret"],
     ["twelvePollSec", "Twelve Data poll in London/NY (sec, min 60)", "number"],
+    ["twelveVolume", "Volume for Twelve Data", "select", ["binance", "off"]],
     ["historyBars", "History candles", "number"],
     ["htfBars", "HTF candles (15m, 1H)", "number"],
   ]],

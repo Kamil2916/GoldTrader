@@ -6,9 +6,9 @@
 import { Engine } from "./engine.js";
 
 export class Replay {
-  constructor({ cfg, tf, hasVolume, bars, h15, h60, warmup = 200 }) {
+  constructor({ cfg, tf, hasVolume, volumeSeed, bars, h15, h60, warmup = 200 }) {
     this.all = bars;
-    this.engine = new Engine(cfg, { tf, hasVolume });
+    this.engine = new Engine(cfg, { tf, hasVolume, volumeSeed });
     this.engine.setHTF(h15, h60);
     this.pos = 0;
     this.timer = null;

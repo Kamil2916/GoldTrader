@@ -57,7 +57,7 @@ async function start() {
     const closed = ltf.filter((b) => b.complete);
     S.forming = ltf.find((b) => !b.complete) || null;
 
-    const E = new Engine(cfg, { tf: S.tf, hasVolume: provider.hasVolume });
+    const E = new Engine(cfg, { tf: S.tf, hasVolume: provider.hasVolume, volumeSeed: provider.volumeSeed });
     E.setHTF([...S.h15], [...S.h60]);
     notifier.muted = true;
     for (const b of closed) E.push(b);          // history: no alerts
@@ -68,9 +68,11 @@ async function start() {
     const volNotes = {
       binance: " (traded PAXG token volume, a close proxy for spot gold; delta uses real taker-buy volume)",
       oanda: " (OANDA counts price changes, not contracts; delta is estimated from where each candle closes in its range)",
+      twelvedata: " (prices stay Twelve Data spot gold; volume is matched by candle time, and delta uses real taker-buy volume)",
       demo: " (generated together with the simulated prices; for testing only)",
     };
     $("volnote").textContent = `Volume: ${provider.volumeLabel}${provider.hasVolume ? volNotes[provider.id] || " (count of price changes; delta estimated)" : " (this feed has no volume, so volume rules are skipped, grades are capped at A and VWAP is time-weighted)"}`;
+    if (provider.volumeError) toastErr("No volume right now", `${provider.volumeError}. Prices still work, but A+ and A setups are off. Reload to try again.`);
     refreshPanels();
     goLive(provider, id);
     if (S.pendingSpot) { S.pendingSpot = false; runSpot(); }
@@ -645,7 +647,8 @@ function renderSpot() {
     : r.kind === "limit" ? `${side} limit ${f2(r.plan.entry)}` : `${side} now ${f2(r.plan.entry)}`;
   $("sTitle").className = r.kind === "none" ? "" : r.dir === 1 ? "long" : "short";
   const parts = [];
-  if (S.provider && !S.provider.hasVolume && S.provider.id !== "demo") parts.push(el("p", "swarn", "This feed has no volume, so A+ and A setups (they need above-normal volume) can't fire here. The backtest needed volume: without it those rules lost money. Use OANDA or Binance for A+/A alerts."));
+  if (S.provider && !S.provider.hasVolume && S.provider.id !== "demo") parts.push(el("p", "swarn", "This feed has no volume, so A+ and A setups (they need above-normal volume) can't fire here. The backtest needed volume: without it those rules lost money. Reload the page to retry, or use OANDA or Binance for A+/A alerts."));
+  if (S.provider?.id === "twelvedata" && S.provider.hasVolume && (r.grade === "A" || r.grade === "A+")) parts.push(el("p", "swarn", "This setup used Binance volume. The backtest numbers came from a different volume feed, so treat them as a guide and paper-trade first."));
   if (r.grade === "C") {
     const c = r.confidence != null ? Math.round(r.confidence * 100) : null, be = Math.round(100 / (1 + r.plan.rr));
     if (c != null) {
@@ -849,7 +852,7 @@ function enterReplay() {
   clearUrgent();
   clearSpot();
   setStatus({ state: "delayed", message: "Replay mode (live paused)" });
-  S.replay = new Replay({ cfg, tf: S.tf, hasVolume: S.provider.hasVolume, bars: S.engine.bars.slice(), h15: S.h15, h60: S.h60 });
+  S.replay = new Replay({ cfg, tf: S.tf, hasVolume: S.provider.hasVolume, volumeSeed: S.provider.volumeSeed, bars: S.engine.bars.slice(), h15: S.h15, h60: S.h60 });
   S.liveEngine = S.engine;
   S.engine = S.replay.engine;
   S.forming = null;

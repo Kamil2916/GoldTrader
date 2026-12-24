@@ -8,7 +8,8 @@
 //    every 4 min in Tokyo hours, every 10 min otherwise, and pause while the market is shut;
 //  - a planner stretches the interval if the rest of the day's budget would run out;
 //  - a "minute" limit waits for the next minute; a "daily" limit stops until 00:00 UTC.
-// XAU/USD usually comes without volume.
+// XAU/USD comes without volume, so volume is mixed in from Binance (binanceVolume.js),
+// matched by candle time. Those requests don't count against the Twelve Data budget.
 import { BaseProvider, fetchJSON } from "./base.js";
 import { sessionsAt, spotMarketClosed } from "../time.js";
 
@@ -21,13 +22,16 @@ const utcDay = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);
 const secsToUtcMidnight = (ms = Date.now()) => 86400 - Math.floor(ms / 1000) % 86400;
 
 export class TwelveDataProvider extends BaseProvider {
-  constructor(key, pollSec = 90) {
+  /** `volume`: a BinanceVolume to mix in, or null for prices only. */
+  constructor(key, pollSec = 90, volume = null) {
     super();
     this.id = "twelvedata";
     this.label = "Twelve Data XAU/USD";
     this.volumeLabel = "no volume";
     this.hasVolume = false;
     this.key = key;
+    this.mixer = volume;
+    this.volumeSeed = [];           // earlier days' volume, for time-of-day relative volume
     this.sessionPoll = Math.max(+pollSec || 90, 60);
     this.asiaPoll = 240;
     this.offPoll = 600;
@@ -122,14 +126,34 @@ export class TwelveDataProvider extends BaseProvider {
   async getHistory(tf, limit) {
     try {
       // 15m/1H history is one request each at start; afterwards they are built from the chart's candles
-      const bars = await this.series(tf, limit + 1);
-      if (!this.baseTf || TF_SEC[tf] < TF_SEC[this.baseTf]) { this.baseTf = tf; this.cache = bars.slice(-120); }
+      let bars = await this.series(tf, limit + 1);
+      const isBase = !this.baseTf || TF_SEC[tf] < TF_SEC[this.baseTf];
+      if (isBase) this.baseTf = tf;
+      bars = await this.mixHistory(bars, tf);
+      if (this.baseTf === tf) this.cache = bars.slice(-120);
       this.status1();
       return bars;
     } catch (e) {
       this.setStatus("error", e.message);
       throw e;
     }
+  }
+
+  /** Fill in Binance volume. If Binance can't be reached the chart still loads, without volume. */
+  async mixHistory(bars, tf) {
+    if (!this.mixer || !bars.length) return bars;
+    try { await this.mixer.pick(); }
+    catch (e) { this.volumeError = e.message; return bars; }
+    const mixed = await this.mixer.addTo(bars, tf);
+    if (tf !== this.baseTf) return mixed;
+    if (mixed.filter((b) => b.volMissing).length > mixed.length / 2) {
+      this.volumeError = "Binance volume unavailable: most candles came back without volume";
+      return bars;
+    }
+    this.hasVolume = true;
+    this.volumeLabel = this.mixer.source.label;
+    try { this.volumeSeed = await this.mixer.seed(tf, bars[0].time); } catch { this.volumeSeed = []; }
+    return mixed;
   }
 
   status1(extra = "") {
@@ -163,10 +187,18 @@ export class TwelveDataProvider extends BaseProvider {
     this.timers.add(t);
   }
 
-  /** One request for the latest `n` candles; fans out to 15m/1H built from them. */
+  /** Candles needed to cover everything since the last closed one (polls can be 10 min apart). */
+  missing() {
+    const last = this.cache.filter((b) => b.complete).pop();
+    return last ? Math.min(5000, Math.ceil((Date.now() / 1000 - last.time) / TF_SEC[this.baseTf]) + 1) : 0;
+  }
+
+  /** One request for at least the latest `n` candles; fans out to 15m/1H built from them. */
   async pollOnce(n) {
     try {
-      const bars = await this.series(this.baseTf, n);
+      let bars = await this.series(this.baseTf, Math.max(n, this.missing()));
+      if (this.mixer && this.hasVolume) bars = await this.mixer.addTo(bars, this.baseTf);
+      if (this.stopped) return false;
       this.ingest(bars);
       this.status1();
       return true;
@@ -193,14 +225,14 @@ export class TwelveDataProvider extends BaseProvider {
       for (const b of this.cache) {
         const t = Math.floor(b.time / sec) * sec;
         const x = buckets.get(t);
-        if (!x) buckets.set(t, { time: t, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume, n: 1 });
-        else { x.high = Math.max(x.high, b.high); x.low = Math.min(x.low, b.low); x.close = b.close; x.volume += b.volume; x.n++; }
+        if (!x) buckets.set(t, { time: t, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume, buyVolume: b.buyVolume, n: 1 });
+        else { x.high = Math.max(x.high, b.high); x.low = Math.min(x.low, b.low); x.close = b.close; x.volume += b.volume; if (b.buyVolume != null) x.buyVolume = (x.buyVolume || 0) + b.buyVolume; x.n++; }
       }
       for (const [t, x] of buckets) {
         const full = x.n >= sec / TF_SEC[this.baseTf] * 0.8;   // allow a few missing quiet minutes
         if (t + sec > now || !full || (this.lastHtf[tf] ?? 0) >= t) continue;
         this.lastHtf[tf] = t;
-        for (const cb of this.subs.get(tf)) cb({ time: t, open: x.open, high: x.high, low: x.low, close: x.close, volume: x.volume, complete: true });
+        for (const cb of this.subs.get(tf)) cb({ time: t, open: x.open, high: x.high, low: x.low, close: x.close, volume: x.volume, buyVolume: x.buyVolume, complete: true });
       }
     }
   }
