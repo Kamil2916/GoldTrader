@@ -11,7 +11,7 @@ export const DEFAULTS = {
   oandaEnv: "practice",         // "practice" | "live"
   twelveKey: "7e6f2e76635e478cbd8fd917fb1b8c26",   // owner's free key (public on purpose); a key saved in Settings overrides it
   twelvePollSec: 90,            // poll in London/NY hours; free tier is 8 req/min, 800 req/day
-  twelveVolume: "binance",      // "binance" = mix Binance gold volume into Twelve Data candles | "off"
+  twelveVolume: "off",          // "binance" = mix Binance gold volume into Twelve Data candles | "off"; button on the chart
   historyBars: 1000,            // candles loaded on start (min 1000)
   htfBars: 400,                 // candles loaded for 15m and 1H context
   timezone: "Asia/Kolkata",
@@ -190,10 +190,18 @@ export const SCHEMA = [
 ];
 
 const KEY = "xau-analyzer-config-v1";
+const VOL_OFF_KEY = "xau-volume-off-v1";   // set once the "Binance volume starts off" change was applied
 
 export function loadConfig() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage blocked */ }
+  // Saving settings stores every value, so an old "binance" would hide the new default: drop it once.
+  try {
+    if (!localStorage.getItem(VOL_OFF_KEY)) {
+      localStorage.setItem(VOL_OFF_KEY, "1");
+      if (saved.twelveVolume) { delete saved.twelveVolume; localStorage.setItem(KEY, JSON.stringify(saved)); }
+    }
+  } catch { /* storage blocked */ }
   if (!saved.twelveKey) delete saved.twelveKey;      // an empty key falls back to the built-in one
   return { ...DEFAULTS, ...saved };
 }

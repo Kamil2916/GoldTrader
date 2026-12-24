@@ -57,22 +57,11 @@ async function start() {
     const closed = ltf.filter((b) => b.complete);
     S.forming = ltf.find((b) => !b.complete) || null;
 
-    const E = new Engine(cfg, { tf: S.tf, hasVolume: provider.hasVolume, volumeSeed: provider.volumeSeed });
-    E.setHTF([...S.h15], [...S.h60]);
-    notifier.muted = true;
-    for (const b of closed) E.push(b);          // history: no alerts
-    notifier.muted = false;
-    S.engine = E;
-    renderer.setAll(E, S.forming);
+    S.engine = buildEngine(provider, closed, S.h15, S.h60);
+    renderer.setAll(S.engine, S.forming);
     renderer.showRecent(S.tf === "1m" ? 180 : 150);
-    const volNotes = {
-      binance: " (traded PAXG token volume, a close proxy for spot gold; delta uses real taker-buy volume)",
-      oanda: " (OANDA counts price changes, not contracts; delta is estimated from where each candle closes in its range)",
-      twelvedata: " (prices stay Twelve Data spot gold; volume is matched by candle time, and delta uses real taker-buy volume)",
-      demo: " (generated together with the simulated prices; for testing only)",
-    };
-    $("volnote").textContent = `Volume: ${provider.volumeLabel}${provider.hasVolume ? volNotes[provider.id] || " (count of price changes; delta estimated)" : " (this feed has no volume, so volume rules are skipped, grades are capped at A and VWAP is time-weighted)"}`;
-    if (provider.volumeError) toastErr("No volume right now", `${provider.volumeError}. Prices still work, but A+ and A setups are off. Reload to try again.`);
+    showVolumeNote(provider);
+    if (provider.volumeError) toastErr("No volume right now", `${provider.volumeError}. Prices still work, but Spot trade A+ and A setups are off. Tap the Binance volume button to try again.`);
     refreshPanels();
     goLive(provider, id);
     if (S.pendingSpot) { S.pendingSpot = false; runSpot(); }
@@ -82,6 +71,78 @@ async function start() {
     toastErr("Could not load data", `${e.message}. Check Settings → Data, or switch provider.`);
   }
 }
+
+/** Engine with all closed candles analysed (history: no alerts). */
+function buildEngine(provider, closed, h15, h60) {
+  const E = new Engine(cfg, { tf: S.tf, hasVolume: provider.hasVolume, volumeSeed: provider.volumeSeed });
+  E.setHTF([...h15], [...h60]);
+  notifier.muted = true;
+  for (const b of closed) E.push(b);
+  notifier.muted = false;
+  return E;
+}
+
+function showVolumeNote(provider) {
+  const volNotes = {
+    binance: " (traded PAXG token volume, a close proxy for spot gold; delta uses real taker-buy volume)",
+    oanda: " (OANDA counts price changes, not contracts; delta is estimated from where each candle closes in its range)",
+    twelvedata: " (prices stay Twelve Data spot gold; volume is matched by candle time, and delta uses real taker-buy volume)",
+    demo: " (generated together with the simulated prices; for testing only)",
+  };
+  $("volnote").textContent = `Volume: ${provider.volumeLabel}${provider.hasVolume ? volNotes[provider.id] || " (count of price changes; delta estimated)" : " (this feed has no volume, so volume rules are skipped, grades are capped at A and VWAP is time-weighted)"}`;
+  renderVolumeButton();
+}
+
+// ----------------------------------------------- Binance volume on / off ---
+const volumeOff = () => S.provider?.id === "twelvedata" && !S.provider.hasVolume;
+
+function renderVolumeButton() {
+  const b = $("volBtn"), on = !!S.provider?.hasVolume;
+  b.hidden = S.provider?.id !== "twelvedata";
+  b.disabled = !!S.volBusy || !!S.replay;
+  b.setAttribute("aria-pressed", String(on));
+  b.textContent = S.volBusy ? "Binance volume: loading…" : `Binance volume: ${on ? "ON" : "OFF"}`;
+}
+
+const starCounts = (E) => ["A+", "A", "B"].map((g) => `${g} ${E.setups.filter((s) => s.grade === g).length}`).join(", ");
+
+/** Re-analyse the loaded candles with or without Binance volume and say what changed. */
+async function toggleVolume() {
+  const provider = S.provider, id = S.loadId;
+  if (provider?.id !== "twelvedata" || !S.engine || S.volBusy || S.replay) return;
+  const on = !provider.hasVolume, before = starCounts(S.engine);
+  S.volBusy = true;
+  renderVolumeButton();
+  try {
+    let sets, E;
+    do {                                         // again if a candle closed while volume was loading
+      E = S.engine;
+      const n = E.bars.length;
+      sets = await provider.setVolume(on, { [S.tf]: S.forming ? [...E.bars, S.forming] : [...E.bars], "15m": [...E.htf.h15], "1h": [...E.htf.h60] });
+      if (id !== S.loadId || S.replay) return;
+      if (E.bars.length === n) break;
+    } while (true);
+    const bars = sets[S.tf];
+    S.forming = S.forming ? bars[bars.length - 1] : null;
+    S.h15 = sets["15m"]; S.h60 = sets["1h"];
+    S.engine = buildEngine(provider, S.forming ? bars.slice(0, -1) : bars, S.h15, S.h60);
+    S.selected = null;
+    clearUrgent();
+    if (S.spot && S.spot.rec.kind !== "manual") clearSpot();      // its grade came from the other mode
+    renderer.setAll(S.engine, S.forming);
+    showVolumeNote(provider);
+    refreshPanels();
+    renderBell();
+    if (provider.volumeError) toastErr("Binance volume did not load", `${provider.volumeError}. It stays off; prices still work.`);
+    else notifier.toast(`Binance volume ${on ? "on" : "off"}`, `Stars on the loaded candles: ${before} before, ${starCounts(S.engine)} now. ${on ? "Spot trade A+ and A alerts can fire." : "Spot trade A+ and A alerts are off."}`, "info");
+    cfg.twelveVolume = provider.hasVolume ? "binance" : "off";
+    persist(cfg);
+  } finally {
+    S.volBusy = false;
+    renderVolumeButton();
+  }
+}
+$("volBtn").addEventListener("click", toggleVolume);
 
 function goLive(provider, id) {
   S.lastTick = Date.now();
@@ -647,7 +708,7 @@ function renderSpot() {
     : r.kind === "limit" ? `${side} limit ${f2(r.plan.entry)}` : `${side} now ${f2(r.plan.entry)}`;
   $("sTitle").className = r.kind === "none" ? "" : r.dir === 1 ? "long" : "short";
   const parts = [];
-  if (S.provider && !S.provider.hasVolume && S.provider.id !== "demo") parts.push(el("p", "swarn", "This feed has no volume, so A+ and A setups (they need above-normal volume) can't fire here. The backtest needed volume: without it those rules lost money. Reload the page to retry, or use OANDA or Binance for A+/A alerts."));
+  if (S.provider && !S.provider.hasVolume && S.provider.id !== "demo") parts.push(el("p", "swarn", (volumeOff() ? "Binance volume is off" : "This feed has no volume") + ", so A+ and A setups (they need above-normal volume) can't fire here. The backtest needed volume: without it those rules lost money. " + (volumeOff() ? "Tap the Binance volume button above the chart to turn it on." : "Use OANDA or Binance for A+/A alerts.")));
   if (S.provider?.id === "twelvedata" && S.provider.hasVolume && (r.grade === "A" || r.grade === "A+")) parts.push(el("p", "swarn", "This setup used Binance volume. The backtest numbers came from a different volume feed, so treat them as a guide and paper-trade first."));
   if (r.grade === "C") {
     const c = r.confidence != null ? Math.round(r.confidence * 100) : null, be = Math.round(100 / (1 + r.plan.rr));
@@ -789,6 +850,7 @@ function renderBellList() {
   const list = $("bellList");
   const nv = S.provider && !S.provider.hasVolume && S.provider.id !== "demo";
   $("bellNoVol").hidden = !nv;
+  $("bellNoVol").textContent = volumeOff() ? "Binance volume is off, so only grade B alerts can fire. Tap the Binance volume button above the chart to turn it on." : "Your feed has no volume, so only grade B alerts can fire. Switch to OANDA or Binance in Settings for A+/A alerts.";
   if (!AL.list.length) { list.replaceChildren(el("p", "muted small", "No alerts yet. They appear here when a grade A or B setup fires on the 1-minute chart.")); return; }
   list.replaceChildren(...AL.list.map((a, k) => {
     const b = el("button", "balert" + (a.unread ? " unread" : ""));
@@ -858,6 +920,7 @@ function enterReplay() {
   S.forming = null;
   $("replaybar").hidden = false;
   $("replayBtn").textContent = "Exit replay";
+  renderVolumeButton();
   renderer.setAll(S.engine, null);
   renderer.showRecent(150);
   replayUI();
@@ -881,6 +944,7 @@ function exitReplay(restart = true) {
   S.replay = null;
   $("replaybar").hidden = true;
   $("replayBtn").textContent = "Replay";
+  renderVolumeButton();
   if (restart) start();
 }
 $("replayBtn").addEventListener("click", () => (S.replay ? exitReplay() : enterReplay()));

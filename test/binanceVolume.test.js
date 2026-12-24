@@ -3,7 +3,7 @@ import { BinanceVolume } from "../js/data/binanceVolume.js";
 import { TwelveDataProvider } from "../js/data/twelvedata.js";
 import { RVOL } from "../js/indicators.js";
 import { Engine } from "../js/engine.js";
-import { DEFAULTS } from "../js/config.js";
+import { DEFAULTS, loadConfig, saveConfig } from "../js/config.js";
 
 const store = {};
 globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
@@ -106,5 +106,34 @@ describe("Binance volume mixed into Twelve Data", () => {
     const v = r.push({ time: t, volume: 3 * avg }, 1);
     expect(v.sameTime).toBe(true);
     expect(v.value).toBeCloseTo(3, 6);
+  });
+
+  it("turns volume off and on for loaded candles without Twelve Data requests", async () => {
+    const calls = network();
+    const p = new TwelveDataProvider("k", 90, null);
+    const bars = await p.getHistory("1m", 60), n = p.usedToday;
+    expect(p.hasVolume).toBe(false);
+    const on = await p.setVolume(true, { "1m": bars, "15m": [], "1h": [] });
+    expect(p.hasVolume).toBe(true);
+    expect(on["1m"].every((b) => b.volume === volAt(b.time) && b.close === 3800.5)).toBe(true);
+    const off = await p.setVolume(false, on);
+    expect(p.hasVolume).toBe(false);
+    expect(off["1m"]).toEqual(bars);
+    const before = calls.length;
+    await p.pollOnce(3);
+    expect(calls.slice(before).every((u) => u.host === "api.twelvedata.com")).toBe(true);
+    expect(p.usedToday).toBe(n + 1);
+    network({ down: ["fapi.binance.com", "www.binance.com", "data-api.binance.vision"] });
+    const fail = await p.setVolume(true, off);
+    expect(p.hasVolume).toBe(false);
+    expect(p.volumeError).toMatch(/unavailable/);
+    expect(fail["1m"]).toEqual(bars);
+  });
+
+  it("starts with volume off even where an older version saved it as on, then keeps the choice", () => {
+    store["xau-analyzer-config-v1"] = JSON.stringify({ twelveVolume: "binance", minRR: 4 });
+    expect(loadConfig()).toMatchObject({ twelveVolume: "off", minRR: 4 });
+    saveConfig({ ...loadConfig(), twelveVolume: "binance" });
+    expect(loadConfig().twelveVolume).toBe("binance");
   });
 });

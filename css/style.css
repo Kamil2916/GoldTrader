@@ -164,3 +164,5 @@ table.lv td:last-child { text-align: right; }
 .sconfbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, #f23645, #f0b90b 60%, #26a69a); }
 .sconfbar b { position: absolute; top: -3px; width: 2px; height: 14px; background: #d1d4dc; }
 .scard[data-grade="C"] .sgrade { min-width: 44px; }
+.volBtn { font-weight: 700; white-space: nowrap; }
+.volBtn[aria-pressed="true"] { border-color: #089981; color: #26a69a; }

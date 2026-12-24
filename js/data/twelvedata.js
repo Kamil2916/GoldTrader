@@ -11,6 +11,7 @@
 // XAU/USD comes without volume, so volume is mixed in from Binance (binanceVolume.js),
 // matched by candle time. Those requests don't count against the Twelve Data budget.
 import { BaseProvider, fetchJSON } from "./base.js";
+import { BinanceVolume } from "./binanceVolume.js";
 import { sessionsAt, spotMarketClosed } from "../time.js";
 
 const INTERVAL = { "1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h" };
@@ -137,6 +138,29 @@ export class TwelveDataProvider extends BaseProvider {
       this.setStatus("error", e.message);
       throw e;
     }
+  }
+
+  /**
+   * Turn Binance volume on or off for candles that are already loaded, without new Twelve
+   * Data requests. `sets` = { tf: bars }; returns the same sets with volume filled or removed.
+   */
+  async setVolume(on, sets) {
+    this.mixer = on ? this.mixer || new BinanceVolume() : null;
+    this.volumeError = null;
+    const out = {};
+    const strip = ({ volMissing, buyVolume, ...b }) => ({ ...b, volume: 0 });
+    if (on) {
+      const tfs = Object.keys(sets);
+      const mixed = await Promise.all(tfs.map((tf) => this.mixHistory(sets[tf].map(strip), tf)));
+      tfs.forEach((tf, k) => { out[tf] = mixed[k]; });
+      if (this.volumeError) this.mixer = null;
+    }
+    if (!this.mixer) {
+      this.hasVolume = false; this.volumeLabel = "no volume"; this.volumeSeed = [];
+      for (const tf in sets) out[tf] = sets[tf].map(strip);
+    }
+    this.cache = out[this.baseTf].slice(-240);
+    return out;
   }
 
   /** Fill in Binance volume. If Binance can't be reached the chart still loads, without volume. */

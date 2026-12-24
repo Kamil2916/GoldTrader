@@ -27,7 +27,7 @@
       <div id="bellPanel" class="bellpanel" hidden>
         <div class="bphead"><b>Spot trade alerts</b><span><button id="bellClear" class="small">Clear</button> <button id="bellClose" class="small" aria-label="Close">×</button></span></div>
         <p class="muted small">Grade A and B setups on the 1-minute chart, sent the moment the candle closes. Tap one to draw it on the chart. Keep this page open (or set up Telegram in Settings) to get them.</p>
-        <p id="bellNoVol" class="swarn" hidden>Your feed has no volume, so only grade B alerts can fire. Reload to retry, or switch to OANDA or Binance in Settings for A+/A alerts.</p>
+        <p id="bellNoVol" class="swarn" hidden>Your feed has no volume, so only grade B alerts can fire. Switch to OANDA or Binance in Settings for A+/A alerts.</p>
         <div id="bellList"></div>
       </div>
     </div>
@@ -67,6 +67,7 @@
   <main id="analyzer">
     <section class="chartcol">
       <div class="layers" id="layers">
+        <button id="volBtn" class="small volBtn" aria-pressed="false" title="Use Binance gold volume with Twelve Data prices" hidden>Binance volume: OFF</button>
         <label><input type="checkbox" id="l-ob" checked> Order Blocks</label>
         <label><input type="checkbox" id="l-fvg" checked> FVGs</label>
         <label><input type="checkbox" id="l-sr" checked> S/R</label>
